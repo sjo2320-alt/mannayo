@@ -414,7 +414,7 @@ const PAGES = {
       h('div', { className: 'who' }, face(m.look), h('div', {}, h('h1', {}, m.name), h('span', { className: 'sub' }, `코인 ${S.coins}, 잡은 말랑이 ${S.kills}`))),
       h('h2', {}, '남에게 보이는 내 프로필'),
       h('p', {}, [m.name, m.showArea && m.area, ageText(m.age, m.ageMode), m.showJob && m.job].filter(Boolean).join(', '), h('br'), m.bio || '소개가 아직 없어요.'),
-      h('button', { onclick: editMe }, '프로필과 공개 설정 바꾸기'),
+      h('button', { onclick: editMe }, '프로필과 공개 설정 바꾸기'), privacy(),
       h('h2', {}, '내 정원'), h('p', { className: 'sub' }, S.flowers.length ? `집중해서 피운 꽃 ${S.flowers.length}송이` : '25분 집중을 마치면 꽃이 한 송이씩 피어요. 혼자 해도 같이 해도 좋아요.'),
       S.flowers.length > 0 && h('div', { className: 'garden', 'aria-hidden': 'true' }, S.flowers.slice(-60).map(c => h('span', { style: 'color:' + FLOWERS[c] }, '✿'))),
       h('h2', {}, '모자 가게'), h('p', { className: 'sub' }, '광장 풀밭에서 말랑이를 잡으면 코인을 받아요.'),
@@ -467,6 +467,14 @@ function welcome() {
     closeBtn('닫고 광장 둘러보기')));
 }
 
+// Says only what the code does today. Change it together with server.mjs.
+const privacy = () => h('details', { className: 'privacy' }, h('summary', {}, '내 정보는 어떻게 쓰이나요?'), h('ul', {},
+  h('li', {}, '프로필, 꽃, 코인은 이 기기에만 저장돼요. 브라우저 기록을 지우면 사라져요.'),
+  h('li', {}, '친구 광장에 들어가면 닉네임, 공개한 동네, 캐릭터가 서버를 거쳐 같은 광장 사람에게 보여요. 나이, 직업, 소개는 보내지 않아요.'),
+  h('li', {}, '대화는 저장하지 않아요. 단, 신고가 들어오면 신고 이유, 신고된 사람의 닉네임과 마지막 말 10개를 확인을 위해 서버에 보관해요.'),
+  h('li', {}, '강의를 열면 제목, 시간, 회의 링크, 닉네임이 서버에 저장되고 강의 하루 뒤에 지워져요.'),
+  h('li', {}, '신고, 차단, 강의 신청을 구분하려고 이 기기의 번호를 알아볼 수 없게 바꿔 함께 저장해요.'),
+  h('li', {}, '접속할 때 인터넷 주소(IP)를 접속 수 제한에 잠깐 쓰고, 만나요는 따로 저장하지 않아요.')));
 function editMe() {
   const m = S.me || { look: { hair: '#30303a', top: '#17a398', hat: '' }, ageMode: 'decade', showArea: false, showJob: false }, first = !S.me;
   const name = h('input', { required: true, maxLength: 10, value: m.name || '' }), age = h('input', { type: 'number', min: 19, max: 99, required: true, value: m.age || '' });
@@ -481,7 +489,7 @@ function editMe() {
     if (first && !invited()) welcome();
   } }, h('h1', {}, first ? '만나요!' : '프로필'), h('p', { className: 'sub' }, first ? '일하고, 모이고, 만나다. 우리의 두 번째 동네. 19세 이상만 쓸 수 있어요.' : '공개할 것만 골라 주세요.'),
     h('div', { className: 'grid' }, field('닉네임', name), field('나이', age), field('나이 공개', mode), field('동네', area), field('직업', job), field('머리 색', hair), field('옷 색', top)),
-    field('소개', bio), h('div', { className: 'row' }, h('label', {}, sa, ' 동네 공개'), h('label', {}, sj, ' 직업 공개')),
+    field('소개', bio), h('div', { className: 'row' }, h('label', {}, sa, ' 동네 공개'), h('label', {}, sj, ' 직업 공개')), first && privacy(),
     h('div', { className: 'row' }, h('button', { className: 'main' }, first ? '동네로 들어가기' : '저장'), !first && closeBtn('취소'))));
 }
 
