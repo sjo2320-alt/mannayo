@@ -13,7 +13,7 @@ sim.server.listen = () => {};
 window.process = { env: { FOCUS_MS: 1500, REST_MS: 1500 } };
 const map = {
   'node:http': 'export default { createServer: () => window.sim.server };',
-  'node:fs': 'export default { mkdirSync() {}, readFileSync() { throw Object.assign(new Error("none"), { code: "ENOENT" }); }, writeFileSync: (p, t) => { window.sim.books = JSON.parse(t); }, renameSync() {}, readFile() {}, appendFile: (p, t, cb) => { window.sim.files.push(JSON.parse(t)); cb(); } };',
+  'node:fs': 'export default { mkdirSync() {}, readFileSync() { throw Object.assign(new Error("none"), { code: "ENOENT" }); }, writeFileSync: (p, t) => { if (window.sim.failWrite) throw new Error("test write failure"); window.sim.books = JSON.parse(t); }, renameSync() {}, readFile() {}, appendFile: (p, t, cb) => { window.sim.files.push(JSON.parse(t)); cb(); } };',
   'node:path': 'export default { resolve: x => x, join: (...a) => a.join("/") };',
   'node:crypto': 'export const createHash = () => { let s = ""; return { update(x) { s += x; return this; }, digest() { let a = 7, b = 11; for (const c of s) { a = Math.imul(a ^ c.charCodeAt(0), 16777619) >>> 0; b = Math.imul(b + c.charCodeAt(0), 2654435761) >>> 0; } return (a.toString(16) + b.toString(16)).padEnd(64, "0"); } }; };',
   'ws': 'export class WebSocketServer extends window.sim.Emitter { constructor() { super(); this.clients = new Set(); } handleUpgrade(r, s, h, cb) { this.clients.add(s); cb(s); } };'
@@ -73,10 +73,18 @@ check('https가 아닌 링크는 거절한다', cls(t1).length === 0 && !!t1.las
 t1.tell({ t: 'class-add', title: '기초', at: Date.now() + 3600000, link: L }); const cid = cls(t1)[0]?.id;
 check('강의는 보이고 링크는 연 사람만 본다', cls(t1)[0].link === L && cls(p1)[0].title === '기초' && !JSON.stringify(p1.got).includes(L));
 check('다른 광장에는 강의가 안 보인다', !cls(a2).length);
+sim.failWrite = true;
+p1.tell({ t: 'class-join', id: cid, on: true });
+sim.failWrite = false;
+check('저장 실패를 신청자에게 알린다', p1.last('notice')?.text === '저장하지 못했어요. 다시 시도해 주세요.');
+const observer = await join('O', 'classroom11');
+check('저장 실패 후 새로 접속해도 신청 수가 그대로다', cls(observer)[0].count === 0 && !cls(p1)[0].link);
+observer.close(); await wait(220);
 p1.tell({ t: 'class-join', id: cid, on: true }); check('신청하면 링크를 받고 다른 사람은 못 받는다', cls(p1)[0].link === L && !JSON.stringify(q1.got).includes(L)); await wait(220);
 q1.tell({ t: 'class-del', id: cid }); check('연 사람만 취소할 수 있다', cls(t1).length === 1);
 p1.tell({ t: 'class-join', id: cid, on: false }); check('신청을 취소하면 링크가 빠진다', !cls(p1)[0].link && cls(t1)[0].count === 0); await wait(220);
-p1.tell({ t: 'class-join', id: cid, on: true }); t1.tell({ t: 'block', id: p1.id });
+p1.tell({ t: 'class-join', id: cid, on: true }); sim.failWrite = true; t1.tell({ t: 'block', id: p1.id }); sim.failWrite = false;
+check('차단은 저장에 실패해도 적용되고 알린다', !!t1.last('notice')?.text.startsWith('차단은 됐지만'));
 check('차단하면 신청과 강의가 사라진다', cls(p1).length === 0 && cls(t1)[0].count === 0); await wait(220);
 p1.tell({ t: 'class-join', id: cid, on: true }); check('차단된 사람은 다시 신청할 수 없다', cls(t1)[0].count === 0);
 t1.close(); p1.close(); const p2 = await join('P', 'classroom11'); check('연 사람이 없어도 차단이 유지된다', cls(p2).length === 0 && cls(q1).length === 1);

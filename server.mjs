@@ -54,7 +54,16 @@ function sendRoom(plaza) {
 const BOOK = path.join(DATA, 'classes.json'), DAY = 86400000;
 let books = {};
 try { books = JSON.parse(fs.readFileSync(BOOK, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') console.error('classes not loaded', e.message); }
-const saveBooks = () => { try { fs.writeFileSync(BOOK + '.tmp', JSON.stringify(books)); fs.renameSync(BOOK + '.tmp', BOOK); } catch (e) { console.error('classes not saved', e.message); } };
+function saveBooks(snapshot = books) {
+  try {
+    fs.writeFileSync(BOOK + '.tmp', JSON.stringify(snapshot));
+    fs.renameSync(BOOK + '.tmp', BOOK);
+    return true;
+  } catch (e) {
+    console.error('classes not saved', e.message);
+    return false;
+  }
+}
 const bookOf = code => createHash('sha256').update(code).digest('hex').slice(0, 24);
 function sendClasses(plaza, book) {
   for (const me of plaza.values()) send(me, { t: 'classes', list: (books[book] || []).filter(c => !c.banned.includes(me.key) && !me.blocks.has(c.host)).map(c => {
@@ -64,20 +73,23 @@ function sendClasses(plaza, book) {
 }
 function ban(book, host, key) { for (const c of books[book] || []) if (c.host === host && !c.banned.includes(key)) { c.banned.push(key); c.people = c.people.filter(k => k !== key); } }
 function classAction(m, me, book, now) {
-  const list = books[book] || [], c = list.find(x => x.id === m.id);
+  const next = { ...books };
+  const list = (books[book] || []).map(entry => ({ ...entry })), c = list.find(x => x.id === m.id);
   if (m.t === 'class-add') {
     const title = clean(m.title, 40), link = String(m.link ?? '').trim(), at = Number(m.at);
     if (!title || link.length > 300 || !/^https:\/\/[^\s"<>]+$/.test(link) || !(at > now && at < now + 90 * DAY)) return '강의 내용을 다시 확인해 주세요.';
     if (list.filter(x => x.host === me.key).length >= 3 || list.length >= 20 || !books[book] && Object.keys(books).length >= 500) return '지금은 강의를 더 열 수 없어요.';
-    books[book] = [...list, { id: createHash('sha256').update(me.key + now + Math.random()).digest('hex').slice(0, 12), title, link, at, host: me.key, name: me.label, people: [], banned: [...me.blocks] }];
+    next[book] = [...list, { id: createHash('sha256').update(me.key + now + Math.random()).digest('hex').slice(0, 12), title, link, at, host: me.key, name: me.label, people: [], banned: [...me.blocks] }];
   } else if (!c || c.banned.includes(me.key)) return '없는 강의예요.';
-  else if (m.t === 'class-del') { if (c.host !== me.key) return '연 사람만 취소할 수 있어요.'; books[book] = list.filter(x => x !== c); if (!books[book].length) delete books[book]; }
+  else if (m.t === 'class-del') { if (c.host !== me.key) return '연 사람만 취소할 수 있어요.'; next[book] = list.filter(x => x !== c); if (!next[book].length) delete next[book]; }
   else if (m.t === 'class-join') {
     if (c.host === me.key) return;
+    next[book] = list;
     c.people = c.people.filter(k => k !== me.key);
     if (m.on) { if (c.people.length >= 30) return '자리가 가득 찼어요.'; c.people.push(me.key); }
   }
-  saveBooks();
+  if (!saveBooks(next)) return '저장하지 못했어요. 다시 시도해 주세요.';
+  books = next;
 }
 setInterval(() => {
   let changed = false;
@@ -137,7 +149,7 @@ function connect(ws) {
       } else if (me.blocks.size < 200) {
         me.blocks.add(p.key);
         send(me, { t: 'blocked', key: p.key }); send(me, { t: 'gone', id: p.id }); send(p, { t: 'gone', id: me.id });
-        sendRoom(plaza); ban(book, me.key, p.key); saveBooks(); sendClasses(plaza, book);
+        sendRoom(plaza); ban(book, me.key, p.key); if (!saveBooks()) send(me, { t: 'notice', text: '차단은 됐지만 저장하지 못했어요. 잠시 뒤 다시 접속해 주세요.' }); sendClasses(plaza, book);
       }
     }
   });
