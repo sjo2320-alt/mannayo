@@ -9,7 +9,7 @@ import './map.js';
 const { T, free } = globalThis.MannayoMap;
 const PORT = Number(process.env.PORT) || 3000;
 const DATA = path.resolve(process.env.DATA_DIR || './data');
-const MAX_PEOPLE = 100, MAX_PLAZAS = 200, PER_ADDRESS = 10;
+const MAX_PEOPLE = 100, MAX_PLAZAS = 200, PER_ADDRESS = 100, MAX_ALL = 1000;   // phones on one carrier or a whole office can share an address
 const SPEED = 170, HEAR = 260, SEE = 900;    // px per second, px, px
 const FOCUS = Number(process.env.FOCUS_MS) || 25 * 60000, REST = Number(process.env.REST_MS) || 5 * 60000;
 fs.mkdirSync(DATA, { recursive: true });
@@ -53,7 +53,7 @@ function sendRoom(plaza) {
 // Invite-only classes. Kept on disk because they are booked ahead. The meeting link goes only to the host and people signed up.
 const BOOK = path.join(DATA, 'classes.json'), DAY = 86400000;
 let books = {};
-try { books = JSON.parse(fs.readFileSync(BOOK, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') console.error('classes not loaded', e.message); }
+try { books = JSON.parse(fs.readFileSync(BOOK, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') { console.error('classes not loaded', e.message); try { fs.renameSync(BOOK, BOOK + '.bad'); } catch {} } }   // keep the unreadable file
 function saveBooks(snapshot = books) {
   try {
     fs.writeFileSync(BOOK + '.tmp', JSON.stringify(snapshot));
@@ -98,10 +98,12 @@ setInterval(() => {
 }, 600000);
 
 const wss = new WebSocketServer({ noServer: true, maxPayload: 8192 });
+let told = false;
 server.on('upgrade', (req, socket, head) => {
+  if (!told) { told = true; console.log('forwarded hops', String(req.headers['x-forwarded-for'] || '').split(',').filter(Boolean).length); }   // a count only, never the address
   let host; try { host = new URL(req.headers.origin).host; } catch {}
   const ip = String(req.headers['x-forwarded-for'] || socket.remoteAddress).split(',').at(-1).trim();
-  if (req.url !== '/ws' || host !== (req.headers['x-forwarded-host'] || req.headers.host) || (addresses.get(ip) || 0) >= PER_ADDRESS) return socket.destroy();
+  if (req.url !== '/ws' || host !== (req.headers['x-forwarded-host'] || req.headers.host) || wss.clients.size >= MAX_ALL || (addresses.get(ip) || 0) >= PER_ADDRESS) return socket.destroy();
   wss.handleUpgrade(req, socket, head, ws => {
     addresses.set(ip, (addresses.get(ip) || 0) + 1);
     ws.on('close', () => { const n = addresses.get(ip) - 1; n ? addresses.set(ip, n) : addresses.delete(ip); });
@@ -115,7 +117,15 @@ function connect(ws) {
   const wait = setTimeout(() => { if (!me) ws.close(); }, 10000);
   ws.on('pong', () => { ws.alive = true; });
   ws.on('error', () => {});
+  let second = 0, count = 0;
+  // A malformed or flooding client loses its own connection. It must never take the server down for everyone.
   ws.on('message', raw => {
+    const s = Math.floor(Date.now() / 1000);
+    if (s !== second) { second = s; count = 0; }
+    if (++count > 120) return ws.close();
+    try { receive(raw); } catch (e) { console.error('bad message', e.message); ws.close(); }
+  });
+  function receive(raw) {
     let m; try { m = JSON.parse(raw); } catch { return ws.close(); }
     if (!m || typeof m !== 'object') return ws.close();
     if (!me) return m.t === 'hello' ? hello(m) : ws.close();
@@ -152,7 +162,7 @@ function connect(ws) {
         sendRoom(plaza); ban(book, me.key, p.key); if (!saveBooks()) send(me, { t: 'notice', text: '차단은 됐지만 저장하지 못했어요. 잠시 뒤 다시 접속해 주세요.' }); sendClasses(plaza, book);
       }
     }
-  });
+  }
   ws.on('close', () => {
     clearTimeout(wait);
     if (!me) return;
@@ -168,7 +178,7 @@ function connect(ws) {
     plaza = plazas.get(code);
     if (!plaza && plazas.size >= MAX_PLAZAS) for (const [c, p] of plazas) if (!p.size) { plazas.delete(c); break; }
     if (!plaza && plazas.size >= MAX_PLAZAS || plaza && plaza.size >= MAX_PEOPLE) { ws.send('{"t":"full"}'); return ws.close(); }
-    if (!plaza) { plazas.set(code, plaza = new Map()); plaza.room = { phase: 'idle', end: 0 }; }
+    if (!plaza) { plazas.set(code, plaza = new Map()); plaza.room = { phase: 'idle', end: 0 }; plaza.emptyAt = Date.now(); }
     let x, y; do { x = Math.round((14 + Math.random() * 11) * T); y = Math.round((15.3 + Math.random() * 2) * T); } while (!free(x, y));
     const area = clean(m.area, 12);
     me = { ws, id: nextId++, key: createHash('sha256').update(secret).digest('hex').slice(0, 24), label: (area ? area + ' ' : '') + name,

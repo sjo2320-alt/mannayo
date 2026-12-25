@@ -88,6 +88,11 @@ check('차단은 저장에 실패해도 적용되고 알린다', !!t1.last('noti
 check('차단하면 신청과 강의가 사라진다', cls(p1).length === 0 && cls(t1)[0].count === 0); await wait(220);
 p1.tell({ t: 'class-join', id: cid, on: true }); check('차단된 사람은 다시 신청할 수 없다', cls(t1)[0].count === 0);
 t1.close(); p1.close(); const p2 = await join('P', 'classroom11'); check('연 사람이 없어도 차단이 유지된다', cls(p2).length === 0 && cls(q1).length === 1);
+const rude = await join('Bad', 'classroom11'), odd = { toString: 1, valueOf: 1 }; let crashed = false;
+try { rude.tell({ t: 'say', text: odd }); } catch { crashed = true; }
+check('이상한 메시지는 보낸 사람만 끊는다', !crashed && rude.readyState === 3 && q1.readyState === 1);
+const flood = await join('Flood', 'classroom11'); for (let i = 0; i < 300; i++) flood.tell({ t: 'move', x: 1, y: 1 });
+check('메시지를 쏟아 내면 끊는다', flood.readyState === 3 && q1.readyState === 1);
 window.simTools = { join, wait, check, out, connect };
 const h = await join('H', 'focusroom11'), g = await join('G', 'focusroom11');
 h.tell({ t: 'sit', on: true }); g.tell({ t: 'sit', on: true });
