@@ -1,4 +1,4 @@
-# 만나요! (MANNAYO) 시험판 0.6.1
+# 만나요! (MANNAYO) 시험판 0.8
 
 일하고, 모이고, 만나다. 우리의 두 번째 동네. 기준 문서는 `MANNAYO_MASTER_SPEC_v1.0.md`.
 

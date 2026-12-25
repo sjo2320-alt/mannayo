@@ -106,7 +106,7 @@ function showNet() {
 }
 function joinPlaza(code) {
   (window.MannayoNet ? Promise.resolve() : script('net.js')).then(() => {
-    Object.assign(MannayoNet, { me: () => S.me, count: showNet, notice: toast, room: gotRoom, heard: roomHeard, classes: l => { classes = l; showClasses(); }, status: s => { netState = s; if (s !== 'on') room = null; showNet(); showRoom(); } });
+    Object.assign(MannayoNet, { me: () => S.me, count: showNet, notice: toast, room: gotRoom, heard: roomHeard, classes: l => { classes = l; showClasses(); showSoon(); }, status: s => { netState = s; if (s !== 'on') room = null; showNet(); showRoom(); } });
     MannayoNet.sit(tab === 'room');
     history.replaceState(null, '', '#p=' + code);
     roomChat = []; classes = []; MannayoNet.join(code); if (tab === 'room') draw();
@@ -118,7 +118,7 @@ function friendsBox() {
     const link = h('input', { readOnly: true, value: location.origin + location.pathname + '#p=' + code, 'aria-label': '초대 링크' });
     return open(h('h3', {}, '친구 광장'), h('p', { className: 'sub' }, '이 링크를 받은 사람만 들어올 수 있어요. 아는 성인 친구에게만 보내세요.'), link,
       h('div', { className: 'row' }, h('button', { className: 'main', onclick: () => { link.select(); navigator.clipboard?.writeText(link.value).then(() => toast('초대 링크를 복사했어요.'), () => {}); } }, '링크 복사'),
-        h('button', { onclick: () => { MannayoNet.quit(); history.replaceState(null, '', location.pathname); close(); draw(); } }, '혼자 있기'), closeBtn()));
+        h('button', { onclick: () => { MannayoNet.quit(); classes = []; showSoon(); history.replaceState(null, '', location.pathname); close(); draw(); } }, '혼자 있기'), closeBtn()));
   }
   open(h('h3', {}, '친구와 같이하기'), h('p', {}, '나만의 광장을 만들고 링크로 친구를 초대하세요. 같은 광장에서 서로 보이고 말풍선으로 대화할 수 있어요.'),
     h('p', { className: 'sub' }, '친구에게는 닉네임, 공개한 동네, 캐릭터만 보여요.'),
@@ -149,6 +149,20 @@ function showClasses() {
       : h('button', { onclick: () => MannayoNet.act({ t: 'class-join', id: c.id, on: !c.joined }) }, c.joined ? '신청 취소' : '신청하기')))
     : [h('li', { className: 'sub' }, '아직 열린 강의가 없어요.')]));
 }
+// One reminder per class, from 10 minutes before to 10 minutes after the start. Never during focus.
+let soonKey = '';
+function showSoon() {
+  const now = Date.now(), told = S.told || [];
+  const quiet = tab === 'room' && room?.phase === 'focus' || !window.MannayoNet?.code || !S.me;
+  const c = quiet ? null : [...classes].sort((a, b) => a.at - b.at).find(c => (c.mine || c.joined) && /^https:\/\//.test(c.link || '') && Math.abs(c.at - now) <= 600000 && !told.includes(c.id));
+  const text = c && (c.at > now ? `${c.title}, ${Math.ceil((c.at - now) / 60000)}분 뒤에 시작해요.` : `${c.title}, 시작했어요.`), key = c ? c.id + text : '';
+  if (key === soonKey) return;
+  soonKey = key;
+  const done = () => { S.told = [...told, c.id].slice(-30); save(); showSoon(); };
+  $('soon').replaceChildren(...(c ? [h('p', {}, text), h('div', { className: 'row' },
+    h('a', { className: 'btn main', href: c.link, target: '_blank', rel: 'noopener noreferrer', onclick: () => setTimeout(done) }, '강의 들어가기'), h('button', { onclick: done }, '닫기'))] : []));
+}
+setInterval(showSoon, 5000);
 function newClass() {
   const title = h('input', { required: true, maxLength: 40, placeholder: '예: 포토샵 기초' }), link = h('input', { type: 'url', required: true, maxLength: 300, pattern: 'https://.+', placeholder: 'https://' });
   const at = h('input', { type: 'datetime-local', required: true, value: localInput(Date.now() + 24 * HOUR), min: localInput(Date.now()) });
@@ -166,7 +180,7 @@ function openRoom() {
 function gotRoom(m) {
   if (room?.phase === 'focus' && m.phase === 'rest') { S.focusDone.push(Date.now()); bloom(); save(); toast('25분 집중 완료! 내 정원에 꽃이 피었어요. 5분 쉬어요.'); }
   room = { ...m, end: Date.now() + m.left };
-  showRoom();
+  showRoom(); showSoon();
 }
 function roomHeard(id, text) { const p = room?.list.find(x => x.id === id); if (p) { roomChat = [...roomChat.slice(-49), [p.label, text]]; showRoom(); } }
 const FLOWERS = ['#e2502f', '#f2688b', '#d99a00', '#8b6bd6', '#2f7fc1'];
