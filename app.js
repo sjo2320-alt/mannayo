@@ -61,6 +61,7 @@ const TABS = [['plaza', '광장'], ['work', '업무'], ['meetup', '모임'], ['d
 let tab = null;
 function go(next) {
   tab = next;
+  if (tab !== 'mine') usage.emit(tab);
   $('nav').replaceChildren(h('strong', {}, '만나요!'),
     ...TABS.map(([id, t]) => h('button', { onclick: () => go(id), 'aria-current': id === (tab === 'room' ? 'work' : tab) ? 'page' : null }, t)),
     h('small', {}, '시험판. 주민은 모두 가상이고 돈은 모의 금액이에요.'));
@@ -87,7 +88,7 @@ function startGame() {
     },
     enter: id => id === 'class' ? openRoom() : go({ office: 'work', cafe: 'meetup', home: 'mine' }[id]),
     defeat: () => {
-      S.coins += 3; S.kills++;
+      usage.emit('hunt'); S.coins += 3; S.kills++;
       if (S.kills >= 5 && !S.questDone) { S.questDone = true; S.coins += 30; toast('첫 퀘스트 완료! 코인 30개를 받았어요. 내 공간에서 모자를 사 보세요.'); }
       save(); hud();
     }
@@ -132,8 +133,8 @@ function friendCard(id) {
   if (!name) return;
   const why = h('input', { maxLength: 200, placeholder: '무슨 일이 있었나요?', 'aria-label': '신고 이유' });
   open(h('h3', {}, name), h('p', { className: 'sub' }, '초대받아 들어온 실제 사람이에요.'), why,
-    h('div', { className: 'row' }, h('button', { onclick: () => { MannayoNet.report(id, why.value); close(); } }, '신고'),
-      h('button', { className: 'bad', onclick: () => { if (confirm(`${name}님을 차단할까요? 서로 보이지 않아요.`)) { MannayoNet.block(id); close(); toast('차단했어요.'); } } }, '차단'), closeBtn()));
+    h('div', { className: 'row' }, h('button', { onclick: () => { usage.emit('report'); MannayoNet.report(id, why.value); close(); } }, '신고'),
+      h('button', { className: 'bad', onclick: () => { if (confirm(`${name}님을 차단할까요? 서로 보이지 않아요.`)) { usage.emit('block'); MannayoNet.block(id); close(); toast('차단했어요.'); } } }, '차단'), closeBtn()));
 }
 $('net').onclick = friendsBox;
 $('toRoom').onclick = () => openRoom();
@@ -146,7 +147,7 @@ function showClasses() {
     h('div', {}, h('h3', {}, c.title), h('span', { className: 'sub' }, `${when(c.at)}, ${c.name}, 신청 ${c.count}명`)),
     /^https:\/\//.test(c.link || '') && h('a', { className: 'btn', href: c.link, target: '_blank', rel: 'noopener noreferrer' }, '강의 들어가기'),
     c.mine ? h('button', { className: 'bad', onclick: () => { if (confirm('이 강의를 취소할까요?')) MannayoNet.act({ t: 'class-del', id: c.id }); } }, '강의 취소')
-      : h('button', { onclick: () => MannayoNet.act({ t: 'class-join', id: c.id, on: !c.joined }) }, c.joined ? '신청 취소' : '신청하기')))
+      : h('button', { onclick: () => { if (!c.joined) usage.emit('lecture'); MannayoNet.act({ t: 'class-join', id: c.id, on: !c.joined }); } }, c.joined ? '신청 취소' : '신청하기')))
     : [h('li', { className: 'sub' }, '아직 열린 강의가 없어요.')]));
 }
 function newClass() {
@@ -170,7 +171,7 @@ function gotRoom(m) {
 }
 function roomHeard(id, text) { const p = room?.list.find(x => x.id === id); if (p) { roomChat = [...roomChat.slice(-49), [p.label, text]]; showRoom(); } }
 const FLOWERS = ['#e2502f', '#f2688b', '#d99a00', '#8b6bd6', '#2f7fc1'];
-const bloom = () => S.flowers.push(Math.random() * FLOWERS.length | 0);
+const bloom = () => { usage.emit('focus'); S.flowers.push(Math.random() * FLOWERS.length | 0); };
 const focusToday = () => S.focusDone.filter(t => new Date(t).toDateString() === new Date().toDateString()).length;
 function showRoom() {
   if (tab !== 'room' || !$('roomClock')) return;
@@ -401,7 +402,7 @@ const PAGES = {
       h('h2', {}, '남에게 보이는 내 프로필'),
       h('p', {}, [m.name, m.showArea && m.area, ageText(m.age, m.ageMode), m.showJob && m.job].filter(Boolean).join(', '), h('br'), m.bio || '소개가 아직 없어요.'),
       h('button', { onclick: editMe }, '프로필과 공개 설정 바꾸기'),
-      h('h2', {}, '내 정원'), h('p', { className: 'sub' }, S.flowers.length ? `집중해서 피운 꽃 ${S.flowers.length}송이` : '25분 집중을 마치면 꽃이 한 송이씩 피어요. 혼자 해도 같이 해도 좋아요.'),
+      usage.control(false), h('h2', {}, '내 정원'), h('p', { className: 'sub' }, S.flowers.length ? `집중해서 피운 꽃 ${S.flowers.length}송이` : '25분 집중을 마치면 꽃이 한 송이씩 피어요. 혼자 해도 같이 해도 좋아요.'),
       S.flowers.length > 0 && h('div', { className: 'garden', 'aria-hidden': 'true' }, S.flowers.slice(-60).map(c => h('span', { style: 'color:' + FLOWERS[c] }, '✿'))),
       h('h2', {}, '모자 가게'), h('p', { className: 'sub' }, '광장 풀밭에서 말랑이를 잡으면 코인을 받아요.'),
       h('div', { className: 'row' }, HATS.map(([c, n, price]) => {
@@ -442,8 +443,9 @@ function editMe() {
   open(h('form', { onsubmit: e => {
     e.preventDefault(); if (!name.value.trim()) return toast('닉네임을 적어 주세요.');
     S.me = { name: name.value.trim(), age: Number(age.value), ageMode: mode.value, area: area.value.trim(), showArea: sa.checked, job: job.value.trim(), showJob: sj.checked, bio: bio.value.trim(), look: { hair: hair.value, top: top.value, hat: m.look.hat } };
-    close(); save(); go(first ? 'plaza' : tab);
+    close(); save(); if (first) usage.emit('joined'); go(first ? 'plaza' : tab);
   } }, h('h1', {}, first ? '만나요!' : '프로필'), h('p', { className: 'sub' }, first ? '일하고, 모이고, 만나다. 우리의 두 번째 동네. 19세 이상만 쓸 수 있어요.' : '공개할 것만 골라 주세요.'),
+    first && usage.control(true),
     h('div', { className: 'grid' }, field('닉네임', name), field('나이', age), field('나이 공개', mode), field('동네', area), field('직업', job), field('머리 색', hair), field('옷 색', top)),
     field('소개', bio), h('div', { className: 'row' }, h('label', {}, sa, ' 동네 공개'), h('label', {}, sj, ' 직업 공개')),
     h('div', { className: 'row' }, h('button', { className: 'main' }, first ? '동네로 들어가기' : '저장'), !first && closeBtn('취소'))));

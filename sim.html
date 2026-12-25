@@ -12,6 +12,7 @@ const sim = window.sim = { server: new Emitter(), files: [], Emitter, Sock };
 sim.server.listen = () => {};
 window.process = { env: { FOCUS_MS: 1500, REST_MS: 1500 } };
 const map = {
+  './usage.mjs': 'export const collector = () => () => {};',
   'node:http': 'export default { createServer: () => window.sim.server };',
   'node:fs': 'export default { mkdirSync() {}, readFileSync() { throw Object.assign(new Error("none"), { code: "ENOENT" }); }, writeFileSync: (p, t) => { if (window.sim.failWrite) throw new Error("test write failure"); window.sim.books = JSON.parse(t); }, renameSync() {}, readFile() {}, appendFile: (p, t, cb) => { window.sim.files.push(JSON.parse(t)); cb(); } };',
   'node:path': 'export default { resolve: x => x, join: (...a) => a.join("/") };',

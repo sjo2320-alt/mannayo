@@ -5,6 +5,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import './map.js';
+import { collector } from './usage.mjs';
 
 const { T, free } = globalThis.MannayoMap;
 const PORT = Number(process.env.PORT) || 3000;
@@ -14,13 +15,15 @@ const SPEED = 170, HEAR = 260, SEE = 900;    // px per second, px, px
 const FOCUS = Number(process.env.FOCUS_MS) || 25 * 60000, REST = Number(process.env.REST_MS) || 5 * 60000;
 fs.mkdirSync(DATA, { recursive: true });
 
+const usage = collector(DATA);
 const TYPE = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png' };
-const FILE = /^\/(index\.html|tests\.html|(app|domain|game|map|net)\.js|app\.css|assets\/(characters|tiles|buildings)\.png)$/;
+const FILE = /^\/(index\.html|tests\.html|(usage|app|domain|game|map|net)\.js|app\.css|assets\/(characters|tiles|buildings)\.png)$/;
 const server = http.createServer((req, res) => {
   const p = req.url.split('?')[0], name = p === '/' ? '/index.html' : p;
   res.setHeader('x-content-type-options', 'nosniff');
   res.setHeader('referrer-policy', 'no-referrer');
   res.setHeader('x-frame-options', 'DENY');
+  if (req.url === '/usage') return usage(req,res);
   if (p === '/health') return res.end('ok');
   if (!FILE.test(name)) { res.statusCode = 404; return res.end(); }
   fs.readFile(new URL('.' + name, import.meta.url), (err, buf) => {
