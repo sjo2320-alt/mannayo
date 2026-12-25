@@ -38,7 +38,10 @@ async function join(name, code = 'plazaplaza1', extra = {}) {
 }
 const sees = (a, b) => { let v = false; for (const m of a.got) { if (m.t === 'people' && m.list.some(p => p.id === b.id && p.label)) v = true; if (m.t === 'gone' && m.id === b.id) v = false; } return v; };
 
+// Start the first people close together: speech only reaches 260px, and random starts can be further apart.
+const random = Math.random; let step = 0; Math.random = () => (step = (step + 0.07) % 0.2);
 const a = await join('A'), b = await join('B'), c = await join('C', 'otherplaza2');
+Math.random = random;
 check('같은 광장이면 서로 보인다', sees(a, b) && sees(b, a));
 check('다른 광장 사람은 안 보인다', !sees(a, c) && !sees(c, a));
 a.tell({ t: 'say', text: '안녕', id: b.id });
