@@ -11,6 +11,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const DATA = path.resolve(process.env.DATA_DIR || './data');
 const MAX_PEOPLE = 100, MAX_PLAZAS = 200, PER_ADDRESS = 10;
 const SPEED = 170, HEAR = 260, SEE = 900;    // px per second, px, px
+const FOCUS = Number(process.env.FOCUS_MS) || 25 * 60000, REST = Number(process.env.REST_MS) || 5 * 60000;
 fs.mkdirSync(DATA, { recursive: true });
 
 const TYPE = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png' };
@@ -32,13 +33,21 @@ const server = http.createServer((req, res) => {
 
 const plazas = new Map();                    // code -> Map(id -> person)
 const addresses = new Map();
-let nextId = 1;
+let nextId = 1, nextSeat = 1;
 const clean = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n);
 const color = (v, d) => /^#[0-9a-f]{6}$/i.test(v) ? v : d;
 const send = (p, m) => { if (p.ws.readyState === 1 && p.ws.bufferedAmount < 65536) p.ws.send(JSON.stringify(m)); };
 const hidden = (a, b) => a.blocks.has(b.key) || b.blocks.has(a.key);
 const near = (a, b, d) => Math.hypot(a.x - b.x, a.y - b.y) < d;
 const card = p => ({ id: p.id, x: p.x, y: p.y, dir: p.dir, label: p.label, look: p.look });
+
+// Focus room: one per plaza. The server owns the clock, so everyone (and anyone who reconnects) sees the same time left.
+const seated = plaza => [...plaza.values()].filter(p => p.seat).sort((a, b) => a.seat - b.seat);
+function sendRoom(plaza) {
+  const people = seated(plaza), { phase, end } = plaza.room;
+  for (const me of people) send(me, { t: 'room', phase, left: Math.max(0, end - Date.now()), host: people[0] === me,
+    list: people.filter(p => p === me || !hidden(p, me)).map(p => ({ id: p.id, label: p.label, look: p.look, me: p === me })) });
+}
 
 const wss = new WebSocketServer({ noServer: true, maxPayload: 8192 });
 server.on('upgrade', (req, socket, head) => {
@@ -64,11 +73,18 @@ function connect(ws) {
     if (!me) return m.t === 'hello' ? hello(m) : ws.close();
     const now = Date.now();
     if (m.t === 'move') move(m, now);
+    else if (m.t === 'sit') {
+      if (!!me.seat === !!m.on || now - me.sat < 300 && m.on) return;
+      me.sat = now; me.seat = m.on ? nextSeat++ : 0; sendRoom(plaza);
+    } else if (m.t === 'start') {
+      if (plaza.room.phase !== 'idle' || seated(plaza)[0] !== me) return;
+      plaza.room = { phase: 'focus', end: now + FOCUS }; sendRoom(plaza);
+    }
     else if (m.t === 'say') {
       const text = clean(m.text, 60);
-      if (!text || now - me.said < 700) return;
+      if (!text || now - me.said < 700 || me.seat && plaza.room.phase === 'focus') return;
       me.said = now; me.lines = [...me.lines.slice(-9), text];
-      for (const p of plaza.values()) if (p !== me && near(p, me, HEAR) && !hidden(p, me)) send(p, { t: 'say', id: me.id, text });
+      for (const p of plaza.values()) if (p !== me && !!p.seat === !!me.seat && (me.seat || near(p, me, HEAR)) && !hidden(p, me)) send(p, { t: 'say', id: me.id, text });
     } else if (m.t === 'block' || m.t === 'report') {
       const p = plaza.get(m.id);
       if (!p || p === me) return;
@@ -80,6 +96,7 @@ function connect(ws) {
       } else if (me.blocks.size < 200) {
         me.blocks.add(p.key);
         send(me, { t: 'blocked', key: p.key }); send(me, { t: 'gone', id: p.id }); send(p, { t: 'gone', id: me.id });
+        sendRoom(plaza);
       }
     }
   });
@@ -88,20 +105,22 @@ function connect(ws) {
     if (!me) return;
     plaza.delete(me.id);
     for (const p of plaza.values()) send(p, { t: 'gone', id: me.id });
-    if (!plaza.size) plazas.delete(code);
+    if (me.seat) sendRoom(plaza);
+    if (!plaza.size) { plaza.emptyAt = Date.now(); if (plaza.room.phase === 'idle') plazas.delete(code); }
   });
 
   function hello(m) {
     code = String(m.code); const name = clean(m.name, 10), secret = String(m.secret);
     if (!/^[a-z0-9]{10,20}$/.test(code) || !name || secret.length < 16 || secret.length > 64) return ws.close();
     plaza = plazas.get(code);
+    if (!plaza && plazas.size >= MAX_PLAZAS) for (const [c, p] of plazas) if (!p.size) { plazas.delete(c); break; }
     if (!plaza && plazas.size >= MAX_PLAZAS || plaza && plaza.size >= MAX_PEOPLE) { ws.send('{"t":"full"}'); return ws.close(); }
-    if (!plaza) plazas.set(code, plaza = new Map());
+    if (!plaza) { plazas.set(code, plaza = new Map()); plaza.room = { phase: 'idle', end: 0 }; }
     let x, y; do { x = Math.round((14 + Math.random() * 11) * T); y = Math.round((15.3 + Math.random() * 2) * T); } while (!free(x, y));
     const area = clean(m.area, 12);
     me = { ws, id: nextId++, key: createHash('sha256').update(secret).digest('hex').slice(0, 24), label: (area ? area + ' ' : '') + name,
       look: { hair: color(m.look?.hair, '#30303a'), top: color(m.look?.top, '#17a398'), hat: color(m.look?.hat, '') },
-      x, y, dir: 0, at: Date.now(), slack: 60, said: 0, reported: 0, lines: [], dirty: false, seen: new Set(),
+      x, y, dir: 0, at: Date.now(), slack: 60, said: 0, reported: 0, seat: 0, sat: 0, lines: [], dirty: false, seen: new Set(),
       blocks: new Set((Array.isArray(m.blocks) ? m.blocks : []).slice(0, 200).map(String)) };
     plaza.set(me.id, me);
     send(me, { t: 'welcome', id: me.id, x, y });
@@ -134,6 +153,16 @@ setInterval(() => {
     for (const p of people) p.dirty = false;
   }
 }, 100);
+setInterval(() => {
+  const now = Date.now();
+  for (const [code, plaza] of plazas) {
+    const r = plaza.room;
+    if (!plaza.size && now - plaza.emptyAt > 120000) { plazas.delete(code); continue; }   // a refresh must not lose the timer
+    if (r.phase === 'idle' || now < r.end) continue;
+    plaza.room = r.phase === 'focus' ? { phase: 'rest', end: r.end + REST } : { phase: 'idle', end: 0 };
+    sendRoom(plaza);
+  }
+}, 500);
 setInterval(() => { for (const ws of wss.clients) { if (!ws.alive) ws.terminate(); else { ws.alive = false; ws.ping(); } } }, 30000);
 
 server.listen(PORT, '0.0.0.0', () => console.log(`mannayo on ${PORT}`));

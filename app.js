@@ -31,7 +31,7 @@ const HATS = [['', '없음', 0], ['#e2502f', '빨간 모자', 20], ['#2f7fc1', '
 const KEY = 'mannayo.v1';
 const fresh = () => ({
   me: null, coins: 0, wallet: 50000, kills: 0, questDone: false, hats: [''],
-  tasks: [], sessions: [], workStart: null, focusEnd: null, quiet: false,
+  tasks: [], sessions: [], focusDone: [], workStart: null, focusEnd: null, quiet: false,
   links: {}, follows: {}, talks: {}, dates: [],
   meetups: [
     { id: 'm1', title: '연남동 아침 커피', kind: '커피', at: Date.now() + 26 * HOUR, place: '연남동 경의선숲길', max: 4, people: ['수지', '하나'], host: '수지' },
@@ -62,10 +62,11 @@ let tab = null;
 function go(next) {
   tab = next;
   $('nav').replaceChildren(h('strong', {}, '만나요!'),
-    ...TABS.map(([id, t]) => h('button', { onclick: () => go(id), 'aria-current': id === tab ? 'page' : null }, t)),
+    ...TABS.map(([id, t]) => h('button', { onclick: () => go(id), 'aria-current': id === (tab === 'room' ? 'work' : tab) ? 'page' : null }, t)),
     h('small', {}, '시험판. 주민은 모두 가상이고 돈은 모의 금액이에요.'));
   $('plaza').hidden = tab !== 'plaza'; $('page').hidden = tab === 'plaza';
-  if (tab === 'plaza') startGame(); else { window.MannayoNet?.pause(); window.MannayoGame?.stop(); draw(); $('page').scrollTop = 0; }
+  window.MannayoNet?.sit(tab === 'room');
+  if (tab === 'plaza') startGame(); else { if (tab === 'room') window.MannayoNet?.resume(); else window.MannayoNet?.pause(); window.MannayoGame?.stop(); draw(); $('page').scrollTop = 0; }
 }
 const draw = () => { if (tab !== 'plaza') $('page').replaceChildren(...PAGES[tab]()); };
 const update = () => { save(); draw(); hud(); };
@@ -104,9 +105,10 @@ function showNet() {
 }
 function joinPlaza(code) {
   (window.MannayoNet ? Promise.resolve() : script('net.js')).then(() => {
-    Object.assign(MannayoNet, { me: () => S.me, count: showNet, notice: toast, status: s => { netState = s; showNet(); } });
+    Object.assign(MannayoNet, { me: () => S.me, count: showNet, notice: toast, room: gotRoom, heard: roomHeard, status: s => { netState = s; if (s !== 'on') room = null; showNet(); showRoom(); } });
+    MannayoNet.sit(tab === 'room');
     history.replaceState(null, '', '#p=' + code);
-    MannayoNet.join(code);
+    roomChat = []; MannayoNet.join(code); if (tab === 'room') draw();
   }).catch(() => toast('친구 광장을 불러오지 못했어요. 다시 눌러 주세요.'));
 }
 function friendsBox() {
@@ -115,7 +117,7 @@ function friendsBox() {
     const link = h('input', { readOnly: true, value: location.origin + location.pathname + '#p=' + code, 'aria-label': '초대 링크' });
     return open(h('h3', {}, '친구 광장'), h('p', { className: 'sub' }, '이 링크를 받은 사람만 들어올 수 있어요. 아는 성인 친구에게만 보내세요.'), link,
       h('div', { className: 'row' }, h('button', { className: 'main', onclick: () => { link.select(); navigator.clipboard?.writeText(link.value).then(() => toast('초대 링크를 복사했어요.'), () => {}); } }, '링크 복사'),
-        h('button', { onclick: () => { MannayoNet.quit(); history.replaceState(null, '', location.pathname); close(); } }, '혼자 있기'), closeBtn()));
+        h('button', { onclick: () => { MannayoNet.quit(); history.replaceState(null, '', location.pathname); close(); draw(); } }, '혼자 있기'), closeBtn()));
   }
   open(h('h3', {}, '친구와 같이하기'), h('p', {}, '나만의 광장을 만들고 링크로 친구를 초대하세요. 같은 광장에서 서로 보이고 말풍선으로 대화할 수 있어요.'),
     h('p', { className: 'sub' }, '친구에게는 닉네임, 공개한 동네, 캐릭터만 보여요.'),
@@ -125,7 +127,7 @@ function friendsBox() {
     } }, '광장 만들기'), closeBtn()));
 }
 function friendCard(id) {
-  const name = MannayoGame.nameOf(id);
+  const name = room?.list.find(p => p.id === id)?.label || window.MannayoGame?.nameOf(id);
   if (!name) return;
   const why = h('input', { maxLength: 200, placeholder: '무슨 일이 있었나요?', 'aria-label': '신고 이유' });
   open(h('h3', {}, name), h('p', { className: 'sub' }, '초대받아 들어온 실제 사람이에요.'), why,
@@ -133,6 +135,37 @@ function friendCard(id) {
       h('button', { className: 'bad', onclick: () => { if (confirm(`${name}님을 차단할까요? 서로 보이지 않아요.`)) { MannayoNet.block(id); close(); toast('차단했어요.'); } } }, '차단'), closeBtn()));
 }
 $('net').onclick = friendsBox;
+
+// ---- focus room: friends share one timer, talk only during breaks ----
+let room = null, roomChat = [];
+function openRoom() {
+  const c = invited();
+  go('room');
+  if (!window.MannayoNet?.code && c) joinPlaza(c);
+}
+function gotRoom(m) {
+  if (room?.phase === 'focus' && m.phase === 'rest') { S.focusDone.push(Date.now()); save(); toast('25분 집중 완료! 5분 쉬면서 이야기해요.'); }
+  room = { ...m, end: Date.now() + m.left };
+  showRoom();
+}
+function roomHeard(id, text) { const p = room?.list.find(x => x.id === id); if (p) { roomChat = [...roomChat.slice(-49), [p.label, text]]; showRoom(); } }
+const focusToday = () => S.focusDone.filter(t => new Date(t).toDateString() === new Date().toDateString()).length;
+function showRoom() {
+  if (tab !== 'room' || !$('roomClock')) return;
+  const phase = room?.phase;
+  $('roomCount').textContent = room ? `${room.list.length}명이 함께 있어요. 오늘 같이 집중 ${focusToday()}번` : { full: '자리가 가득 찼어요.' }[netState] || '연결하는 중이에요.';
+  $('roomState').textContent = { focus: '집중하는 중. 대화는 쉬는 시간에 열려요.', rest: '쉬는 시간이에요. 이야기 나눠요.', idle: room?.host ? '준비되면 시작해 주세요.' : '방장이 시작하면 함께 집중해요.' }[phase] || '';
+  $('roomStart').hidden = !(phase === 'idle' && room.host);
+  $('roomTalk').hidden = !room || phase === 'focus';
+  $('seats').replaceChildren(...(room?.list || []).map((p, i) => {
+    const kids = [face(p.look), h('span', {}, p.me ? p.label + ' (나)' : p.label)];
+    return h('li', {}, p.me ? h('div', { className: 'seat' }, kids) : h('button', { className: 'seat', onclick: () => friendCard(p.id), 'aria-label': p.label + ', 신고와 차단' }, kids));
+  }));
+  $('roomLog').replaceChildren(...(roomChat.length ? roomChat.map(([n, t]) => h('p', {}, h('b', {}, n + ' '), t)) : [h('p', { className: 'sub' }, '첫 인사를 건네 보세요.')]));
+  $('roomLog').scrollTop = $('roomLog').scrollHeight;
+  roomClock();
+}
+function roomClock() { if ($('roomClock')) $('roomClock').textContent = mmss(room && room.phase !== 'idle' ? room.end - Date.now() : 25 * 60000); }
 function hud() {
   showNet();
   $('coins').textContent = `코인 ${S.coins}`;
@@ -240,12 +273,36 @@ let clock;
 const mmss = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${String(s / 60 | 0).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
 const span = ms => { const m = Math.floor(ms / 60000); return m >= 60 ? `${m / 60 | 0}시간 ${m % 60}분` : `${m}분`; };
 function tickClock() {
+  roomClock();
   if (S.focusEnd && Date.now() >= S.focusEnd) { S.focusEnd = null; update(); toast('집중 시간이 끝났어요. 잠깐 쉬어요!'); }
   if ($('focus')) $('focus').textContent = mmss(S.focusEnd ? S.focusEnd - Date.now() : 25 * 60000);
 }
 setInterval(tickClock, 1000);
 
 const PAGES = {
+  room() {
+    const back = h('button', { onclick: () => go('work') }, '나가기');
+    if (!window.MannayoNet?.code && !invited()) return [
+      h('h1', {}, '같이 집중하는 작업실'), h('p', {}, '친구와 같은 타이머로 25분 집중하고 5분 쉬어요. 집중하는 동안에는 대화가 닫혀서 방해받지 않아요.'),
+      h('p', { className: 'sub' }, '초대 링크를 받은 사람만 들어와요. 닉네임, 공개한 동네, 캐릭터만 보이고 할 일은 보이지 않아요.'),
+      h('div', { className: 'row' }, h('button', { className: 'main', onclick: () => {
+        joinPlaza(Array.from(crypto.getRandomValues(new Uint8Array(16)), b => (b % 36).toString(36)).join(''));
+      } }, '작업실 만들기'), back)];
+    const input = h('input', { maxLength: 60, placeholder: '쉬는 시간 대화', 'aria-label': '작업실 대화', autocomplete: 'off' });
+    setTimeout(showRoom);
+    return [
+      h('h1', {}, '같이 집중하는 작업실'), h('p', { className: 'sub', id: 'roomCount' }),
+      h('div', { className: 'row' }, h('button', { onclick: friendsBox }, '친구 초대'), back),
+      h('div', { className: 'big', id: 'roomClock' }), h('p', { id: 'roomState', role: 'status' }),
+      h('button', { className: 'main', id: 'roomStart', hidden: true, onclick: () => MannayoNet.start() }, '같이 집중하기'),
+      h('ul', { id: 'seats', 'aria-label': '함께 있는 사람' }),
+      h('div', { id: 'roomTalk', hidden: true }, h('div', { className: 'talk', id: 'roomLog' }),
+        h('form', { className: 'row', onsubmit: e => {
+          e.preventDefault(); const t = input.value.trim(); if (!t) return;
+          MannayoNet.say(t); roomChat = [...roomChat.slice(-49), ['나', t]]; input.value = ''; showRoom();
+        } }, input, h('button', { className: 'main' }, '보내기')))
+    ];
+  },
   work() {
     const today = new Date().toDateString(), done = S.sessions.filter(s => new Date(s.from).toDateString() === today).reduce((n, s) => n + s.to - s.from, 0);
     const input = h('input', { maxLength: 100, placeholder: '할 일 적기', 'aria-label': '할 일', autocomplete: 'off' });
@@ -261,6 +318,7 @@ const PAGES = {
     setTimeout(tickClock);
     return [
       h('h1', {}, '업무'), h('p', { className: 'sub' }, '여기 있는 동안 광장은 완전히 멈춰서 컴퓨터를 느리게 하지 않아요.'),
+      h('button', { className: 'main', onclick: openRoom }, '친구와 같이 집중하기'),
       h('div', { className: 'grid' },
         h('div', {}, h('h2', {}, '오늘 일한 시간'), h('div', { className: 'big' }, span(done + (S.workStart ? Date.now() - S.workStart : 0))),
           h('p', { className: 'sub' }, S.workStart ? `${new Date(S.workStart).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })}에 시작했어요.` : '아직 시작 전이에요.'),

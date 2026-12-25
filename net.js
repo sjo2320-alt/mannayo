@@ -1,7 +1,9 @@
 // Invite-only plaza with real people. Loaded only when someone joins one. Connected only while the plaza is open.
 (() => {
   let ws = null, code = '', wanted = false, retry = 0, timer, lastX, lastY, lastDir;
-  const G = window.MannayoGame;
+  let seat = false;
+  const none = () => {}, idle = { leave: none, place: none, friend: none, hear: none, nameOf: none };
+  const G = new Proxy({}, { get: (_, k) => (window.MannayoGame || idle)[k] });   // the plaza may not be loaded yet
   const secret = (() => {
     let s = localStorage.getItem('mannayo.secret');
     if (!s) { s = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('mannayo.secret', s); }
@@ -21,10 +23,11 @@
     };
     s.onmessage = e => {
       const m = JSON.parse(e.data);
-      if (m.t === 'welcome') { retry = 0; G.leave(); G.place(m.x, m.y); lastX = m.x; lastY = m.y; N.status('on'); }
+      if (m.t === 'welcome') { retry = 0; G.leave(); G.place(m.x, m.y); lastX = m.x; lastY = m.y; if (seat) send({ t: 'sit', on: true }); N.status('on'); }
       else if (m.t === 'people') for (const p of m.list) { if (p.label || G.nameOf(p.id)) G.friend(p); N.count(); }
       else if (m.t === 'gone') { G.leave(m.id); N.count(); }
-      else if (m.t === 'say') G.hear(m.id, m.text);
+      else if (m.t === 'say') { if (seat) N.heard(m.id, m.text); else G.hear(m.id, m.text); }
+      else if (m.t === 'room') N.room(m);
       else if (m.t === 'fix') G.place(m.x, m.y);
       else if (m.t === 'full') { full = true; wanted = false; }
       else if (m.t === 'reported') N.notice('신고를 보냈어요.');
@@ -38,7 +41,7 @@
     };
   }
   const N = window.MannayoNet = {
-    me: null, status: null, count: null, notice: null,
+    me: null, status: null, room: null, heard: null, count: null, notice: null,
     get online() { return ws?.readyState === 1; },
     get code() { return code; },
     join(c) { if (ws) { const old = ws; ws = null; old.onclose = null; old.close(); G.leave(); } code = c; wanted = true; retry = 0; connect(); },
@@ -46,6 +49,8 @@
     resume() { if (code) { wanted = true; connect(); } },
     quit() { code = ''; N.pause(); },
     moved(x, y, dir) { if (x !== lastX || y !== lastY || dir !== lastDir) { lastX = x; lastY = y; lastDir = dir; send({ t: 'move', x, y, dir }); } },
+    sit(on) { if (seat !== on) { seat = on; send({ t: 'sit', on }); } },
+    start: () => send({ t: 'start' }),
     say: text => send({ t: 'say', text }),
     block: id => send({ t: 'block', id }),
     report: (id, reason) => send({ t: 'report', id, reason })

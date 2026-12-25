@@ -69,3 +69,7 @@ dialog .row { margin-top: 14px; }
   #main { min-height: 0; }
   #page { padding-top: 18px; }
 }
+
+[hidden] { display: none !important; }
+#seats { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 12px; }
+.seat { display: grid; justify-items: center; gap: 4px; width: 104px; padding: 8px; font-size: 14px; overflow-wrap: anywhere; }

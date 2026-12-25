@@ -1,0 +1,89 @@
+<!doctype html><meta charset="utf-8"><title>서버 모의 시험</title><pre id="out">실행 중</pre>
+<script type="module">
+// Runs the real server.mjs in the browser with stand-ins for Node's modules and the network. Checks the rules, not the hosting.
+const mod = s => URL.createObjectURL(new Blob([s], { type: 'text/javascript' }));
+class Emitter { constructor() { this.h = {}; } on(e, f) { (this.h[e] ||= []).push(f); return this; } emit(e, ...a) { for (const f of this.h[e] || []) f(...a); } }
+class Sock extends Emitter {
+  constructor() { super(); this.readyState = 1; this.bufferedAmount = 0; this.got = []; }
+  send(m) { this.got.push(JSON.parse(m)); } ping() { this.emit('pong'); } terminate() { this.close(); }
+  close() { if (this.readyState === 1) { this.readyState = 3; this.emit('close'); } }
+}
+const sim = window.sim = { server: new Emitter(), files: [], Emitter, Sock };
+sim.server.listen = () => {};
+window.process = { env: { FOCUS_MS: 1500, REST_MS: 1500 } };
+const map = {
+  'node:http': 'export default { createServer: () => window.sim.server };',
+  'node:fs': 'export default { mkdirSync() {}, readFile() {}, appendFile: (p, t, cb) => { window.sim.files.push(JSON.parse(t)); cb(); } };',
+  'node:path': 'export default { resolve: x => x, join: (...a) => a.join("/") };',
+  'node:crypto': 'export const createHash = () => { let s = ""; return { update(x) { s += x; return this; }, digest() { let a = 7, b = 11; for (const c of s) { a = Math.imul(a ^ c.charCodeAt(0), 16777619) >>> 0; b = Math.imul(b + c.charCodeAt(0), 2654435761) >>> 0; } return (a.toString(16) + b.toString(16)).padEnd(64, "0"); } }; };',
+  'ws': 'export class WebSocketServer extends window.sim.Emitter { constructor() { super(); this.clients = new Set(); } handleUpgrade(r, s, h, cb) { this.clients.add(s); cb(s); } };'
+};
+let src = await (await fetch('server.mjs')).text();
+for (const [k, v] of Object.entries(map)) src = src.replace(`'${k}'`, `'${mod(v)}'`);
+src = src.replace("'./map.js'", `'${new URL('map.js', location)}'`);
+await import(mod(src));
+
+const wait = ms => new Promise(r => setTimeout(r, ms)), out = [];
+const check = (n, ok) => out.push((ok ? '통과  ' : '실패  ') + n);
+function connect(origin = 'https://a.test', ip = '1') {
+  const s = new Sock(); s.destroy = () => { s.refused = true; s.readyState = 3; };
+  sim.server.emit('upgrade', { url: '/ws', headers: { origin, host: 'a.test', 'x-forwarded-for': ip }, socket: {} }, s, null);
+  s.tell = m => s.emit('message', JSON.stringify(m)); s.last = t => s.got.filter(m => m.t === t).at(-1);
+  return s;
+}
+async function join(name, code = 'plazaplaza1', extra = {}) {
+  const s = connect('https://a.test', name);
+  s.tell({ t: 'hello', code, secret: (name + '-secret').padEnd(20, 'x'), name, area: '', look: {}, blocks: [], ...extra });
+  s.id = s.last('welcome')?.id; await wait(150); return s;
+}
+const sees = (a, b) => { let v = false; for (const m of a.got) { if (m.t === 'people' && m.list.some(p => p.id === b.id && p.label)) v = true; if (m.t === 'gone' && m.id === b.id) v = false; } return v; };
+
+const a = await join('A'), b = await join('B'), c = await join('C', 'otherplaza2');
+check('같은 광장이면 서로 보인다', sees(a, b) && sees(b, a));
+check('다른 광장 사람은 안 보인다', !sees(a, c) && !sees(c, a));
+a.tell({ t: 'say', text: '안녕', id: b.id });
+check('말풍선이 전달되고 발신자는 A', b.last('say')?.text === '안녕' && b.last('say').id === a.id);
+check('다른 광장에는 말이 안 간다', !c.last('say'));
+const at = a.last('welcome');
+a.tell({ t: 'move', x: at.x + 2000, y: at.y, dir: 0 });
+check('순간이동을 되돌린다', a.last('fix')?.x === at.x);
+a.got.length = 0; a.tell({ t: 'move', x: NaN, y: 1 }); a.tell({ t: 'move', x: 'z', y: {} });
+check('이상한 좌표를 되돌린다', a.got.filter(m => m.t === 'fix').length === 2);
+const { T, W, H, free } = MannayoMap; let wall;
+for (let y = 0; y < H && !wall; y++) for (let x = 0; x < W; x++) if (!free(x * T + 16, y * T + 16)) { wall = 1; break; }
+check('지도에 벽이 있다', !!wall);
+b.got.length = 0; a.tell({ t: 'move', x: at.x + (free(at.x + 3, at.y) ? 3 : -3), y: at.y, dir: 1 }); await wait(150);
+check('정상 이동은 전달된다', b.last('people')?.list.some(p => p.id === a.id));
+b.tell({ t: 'report', id: a.id, reason: '시험' });
+check('신고가 저장된다', sim.files.at(-1)?.reason === '시험' && sim.files.at(-1).lastLines.includes('안녕') && !!b.last('reported'));
+b.tell({ t: 'block', id: a.id });
+check('차단하면 바로 서로 사라진다', a.last('gone')?.id === b.id && b.last('gone')?.id === a.id);
+const key = b.last('blocked')?.key; b.close(); a.got.length = 0;
+const b2 = await join('B', 'plazaplaza1', { blocks: [key] });
+check('재접속해도 차단이 유지된다', !!key && !sees(a, b2) && !sees(b2, a));
+await wait(750); b2.got.length = 0; a.tell({ t: 'say', text: '들려?' });
+check('차단한 사람의 말은 안 들린다', !b2.last('say'));
+const a2 = await join('A');
+check('차단당한 쪽이 재접속해도 안 보인다', !sees(a2, b2) && !sees(b2, a2));
+check('다른 사이트에서 온 접속을 거절한다', connect('https://evil.test', 'e').refused === true);
+const bad = connect('https://a.test', 'bad'); bad.emit('message', 'null'); check('잘못된 첫 메시지는 끊는다', bad.readyState === 3);
+window.simTools = { join, wait, check, out, connect };
+const h = await join('H', 'focusroom11'), g = await join('G', 'focusroom11');
+h.tell({ t: 'sit', on: true }); g.tell({ t: 'sit', on: true });
+check('먼저 앉은 사람이 방장', h.last('room').host && !g.last('room').host && g.last('room').list.length === 2);
+g.tell({ t: 'start' }); check('방장이 아니면 시작할 수 없다', g.last('room').phase === 'idle');
+h.tell({ t: 'start' }); check('방장이 시작하면 모두 집중', h.last('room').phase === 'focus' && g.last('room').phase === 'focus');
+g.got.length = 0; h.tell({ t: 'say', text: '방해' }); check('집중 중에는 말이 안 간다', !g.last('say'));
+g.close(); await wait(400); const g2 = await join('G', 'focusroom11'); g2.tell({ t: 'sit', on: true });
+check('다시 들어오면 남은 시간에 합류', g2.last('room').phase === 'focus' && g2.last('room').left < 1200 && g2.last('room').left > 0);
+await wait(1600); check('집중이 끝나면 쉬는 시간', h.last('room').phase === 'rest');
+h.tell({ t: 'say', text: '수고!' }); check('쉬는 시간에는 대화된다', g2.last('say')?.text === '수고!');
+await wait(1800); check('쉬는 시간이 끝나면 대기', h.last('room').phase === 'idle');
+h.close(); check('방장이 나가면 다음 사람이 방장', g2.last('room').host && g2.last('room').list.length === 1);
+g2.tell({ t: 'start' }); g2.close(); const g3 = await join('G', 'focusroom11'); g3.tell({ t: 'sit', on: true });
+check('혼자 새로고침해도 타이머가 유지된다', g3.last('room').phase === 'focus');
+const k = await join('K', 'focusroom11'); k.tell({ t: 'sit', on: true }); k.tell({ t: 'block', id: g3.id });
+check('작업실에서도 차단하면 서로 안 보인다', k.last('room').list.length === 1 && g3.last('room').list.length === 1);
+document.getElementById('out').textContent = `${out.length}개 중 ${out.filter(x => x.startsWith('통과')).length}개 통과\n` + out.join('\n');
+window.simDone = true;
+</script>
