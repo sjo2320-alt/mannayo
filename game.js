@@ -249,6 +249,10 @@
     leave(id) { id == null ? friends.clear() : friends.delete(id); },
     hear(id, text) { const f = friends.get(id); if (f) speak(f, text); },
     nameOf: id => friends.get(id)?.label,
+    walkToField() {
+      target = null;
+      path = route(me, (FIELD.x + 2.5) * T, (FIELD.y + FIELD.h / 2 + 0.5) * T);
+    },
     attack() {
       if (paused || now < swing) return;
       swing = now + 220;

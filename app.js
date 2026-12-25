@@ -432,6 +432,27 @@ function newMeetup() {
   } }, h('h3', {}, '모임 만들기'), h('br'), field('제목', title), h('br'), field('종류', kind), h('br'), field('날짜와 시간', at), h('br'), field('장소', place), h('br'), field('정원', max),
     h('div', { className: 'row' }, h('button', { className: 'main' }, '만들기'), closeBtn('취소'))));
 }
+// The saved local profile already distinguishes first entry from a return visit.
+function welcome() {
+  const action = (title, detail, run) => h('button', {
+    type: 'button', onclick: () => { close(); run(); }
+  }, title, h('small', {}, detail));
+  const hunt = () => {
+    $('hit').focus();
+    loading?.then(() => {
+      if (tab !== 'plaza') return;
+      MannayoGame.walkToField();
+      toast('풀밭으로 이동해요. 말랑이 가까이에서 공격 버튼이나 스페이스를 누르세요.');
+    }).catch(() => toast('광장을 다시 열어 주세요.'));
+  };
+  open(h('section', { className: 'welcome', 'aria-labelledby': 'welcomeTitle' },
+    h('h2', { id: 'welcomeTitle' }, '무엇부터 해 볼까요?'),
+    action('친구 초대', '우리만의 광장 링크 만들기', friendsBox),
+    action('같이 집중하기', '25분 집중하고 5분 쉬기', openRoom),
+    action('풀밭에서 말랑이 잡기', '풀밭까지 자동으로 걸어가기', hunt),
+    closeBtn('닫고 광장 둘러보기')));
+}
+
 function editMe() {
   const m = S.me || { look: { hair: '#30303a', top: '#17a398', hat: '' }, ageMode: 'decade', showArea: false, showJob: false }, first = !S.me;
   const name = h('input', { required: true, maxLength: 10, value: m.name || '' }), age = h('input', { type: 'number', min: 19, max: 99, required: true, value: m.age || '' });
@@ -443,6 +464,7 @@ function editMe() {
     e.preventDefault(); if (!name.value.trim()) return toast('닉네임을 적어 주세요.');
     S.me = { name: name.value.trim(), age: Number(age.value), ageMode: mode.value, area: area.value.trim(), showArea: sa.checked, job: job.value.trim(), showJob: sj.checked, bio: bio.value.trim(), look: { hair: hair.value, top: top.value, hat: m.look.hat } };
     close(); save(); go(first ? 'plaza' : tab);
+    if (first && !invited()) welcome();
   } }, h('h1', {}, first ? '만나요!' : '프로필'), h('p', { className: 'sub' }, first ? '일하고, 모이고, 만나다. 우리의 두 번째 동네. 19세 이상만 쓸 수 있어요.' : '공개할 것만 골라 주세요.'),
     h('div', { className: 'grid' }, field('닉네임', name), field('나이', age), field('나이 공개', mode), field('동네', area), field('직업', job), field('머리 색', hair), field('옷 색', top)),
     field('소개', bio), h('div', { className: 'row' }, h('label', {}, sa, ' 동네 공개'), h('label', {}, sj, ' 직업 공개')),
