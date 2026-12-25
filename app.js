@@ -413,7 +413,7 @@ function newMeetup() {
     h('div', { className: 'row' }, h('button', { className: 'main' }, '만들기'), closeBtn('취소'))));
 }
 function editMe() {
-  const m = S.me || { look: { hair: '#30303a', top: '#17a398', hat: '' }, ageMode: 'decade', showArea: true, showJob: false }, first = !S.me;
+  const m = S.me || { look: { hair: '#30303a', top: '#17a398', hat: '' }, ageMode: 'decade', showArea: false, showJob: false }, first = !S.me;
   const name = h('input', { required: true, maxLength: 10, value: m.name || '' }), age = h('input', { type: 'number', min: 19, max: 99, required: true, value: m.age || '' });
   const area = h('input', { maxLength: 12, value: m.area || '', placeholder: '예: 연남동' }), job = h('input', { maxLength: 20, value: m.job || '' }), bio = h('textarea', { rows: 2, maxLength: 120, value: m.bio || '' });
   const mode = pick('am', [['exact', '정확한 나이'], ['five', '5살 단위'], ['decade', '연령대만'], ['hidden', '비공개']], m.ageMode);
