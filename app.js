@@ -67,9 +67,10 @@ function go(next) {
   $('plaza').hidden = tab !== 'plaza'; $('page').hidden = tab === 'plaza';
   window.MannayoNet?.sit(tab === 'room');
   if (tab === 'plaza') startGame(); else { if (tab === 'room') window.MannayoNet?.resume(); else window.MannayoNet?.pause(); window.MannayoGame?.stop(); draw(); $('page').scrollTop = 0; }
+  showSoon();
 }
 const draw = () => { if (tab !== 'plaza') $('page').replaceChildren(...PAGES[tab]()); };
-const update = () => { save(); draw(); hud(); };
+const update = () => { save(); draw(); hud(); showSoon(); };
 
 // ---- plaza ----
 let loading;
@@ -106,7 +107,7 @@ function showNet() {
 }
 function joinPlaza(code) {
   (window.MannayoNet ? Promise.resolve() : script('net.js')).then(() => {
-    Object.assign(MannayoNet, { me: () => S.me, count: showNet, notice: toast, room: gotRoom, heard: roomHeard, classes: l => { classes = l; showClasses(); showSoon(); }, status: s => { netState = s; if (s !== 'on') room = null; showNet(); showRoom(); } });
+    Object.assign(MannayoNet, { me: () => S.me, count: showNet, notice: toast, room: gotRoom, heard: roomHeard, classes: l => { classes = l; showClasses(); showSoon(); }, status: s => { netState = s; if (s !== 'on') { room = null; classes = classes.map(c => ({ ...c, link: '' })); } showNet(); showRoom(); showClasses(); showSoon(); } });
     MannayoNet.sit(tab === 'room');
     history.replaceState(null, '', '#p=' + code);
     roomChat = []; classes = []; MannayoNet.join(code); if (tab === 'room') draw();
@@ -150,17 +151,19 @@ function showClasses() {
     : [h('li', { className: 'sub' }, '아직 열린 강의가 없어요.')]));
 }
 // One reminder per class, from 10 minutes before to 10 minutes after the start. Never during focus.
+// While disconnected the class may have been cancelled, so the link gives way to a button that reconnects.
 let soonKey = '';
 function showSoon() {
   const now = Date.now(), told = S.told || [];
-  const quiet = tab === 'room' && room?.phase === 'focus' || !window.MannayoNet?.code || !S.me;
-  const c = quiet ? null : [...classes].sort((a, b) => a.at - b.at).find(c => (c.mine || c.joined) && /^https:\/\//.test(c.link || '') && Math.abs(c.at - now) <= 600000 && !told.includes(c.id));
-  const text = c && (c.at > now ? `${c.title}, ${Math.ceil((c.at - now) / 60000)}분 뒤에 시작해요.` : `${c.title}, 시작했어요.`), key = c ? c.id + text : '';
+  const quiet = tab === 'room' && room?.phase === 'focus' || S.focusEnd > now || !window.MannayoNet?.code || !S.me;
+  const c = quiet ? null : [...classes].sort((a, b) => a.at - b.at).find(c => (c.mine || c.joined) && Math.abs(c.at - now) <= 600000 && !told.includes(c.id));
+  const text = c && (c.at > now ? `${c.title}, ${Math.ceil((c.at - now) / 60000)}분 뒤에 시작해요.` : `${c.title}, 시작했어요.`);
+  const link = c && MannayoNet.online && /^https:\/\//.test(c.link || ''), key = c ? c.id + text + link : '';
   if (key === soonKey) return;
   soonKey = key;
   const done = () => { S.told = [...told, c.id].slice(-30); save(); showSoon(); };
   $('soon').replaceChildren(...(c ? [h('p', {}, text), h('div', { className: 'row' },
-    h('a', { className: 'btn main', href: c.link, target: '_blank', rel: 'noopener noreferrer', onclick: () => setTimeout(done) }, '강의 들어가기'), h('button', { onclick: done }, '닫기'))] : []));
+    link ? h('a', { className: 'btn main', href: c.link, target: '_blank', rel: 'noopener noreferrer', onclick: () => setTimeout(done) }, '강의 들어가기') : h('button', { className: 'main', onclick: openRoom }, '작업실에서 확인'), h('button', { onclick: done }, '닫기'))] : []));
 }
 setInterval(showSoon, 5000);
 function newClass() {
