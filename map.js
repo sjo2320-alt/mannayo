@@ -4,7 +4,7 @@
   const PLACES = [
     { id: 'office', name: '사무실', x: 3, y: 2, color: '#4f7cac', roof: '#2c4a6b' },
     { id: 'cafe', name: '카페', x: 29, y: 2, color: '#c98a4b', roof: '#7a4a24' },
-    { id: 'class', name: '강의실', x: 3, y: 19, color: '#7a9e5f', roof: '#48663a' },
+    { id: 'class', name: '작업실', x: 3, y: 19, color: '#7a9e5f', roof: '#48663a' },
     { id: 'home', name: '우리집', x: 16, y: 2, color: '#d6705c', roof: '#8a3a32' }
   ];                                    // each is 8 x 5 tiles with its door at the bottom centre
   const FIELD = { x: 27, y: 17, w: 12, h: 10 };

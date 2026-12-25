@@ -85,7 +85,7 @@ function startGame() {
       if (/\?|？|뭐|어디|왜/.test(text)) return '음, 저는 가상 주민이라 잘 몰라요.';
       return ['그렇군요!', '오, 재밌네요.', '더 얘기해 줘요.'][text.length % 3];
     },
-    enter: id => go({ office: 'work', cafe: 'meetup', class: 'work', home: 'mine' }[id]),
+    enter: id => id === 'class' ? openRoom() : go({ office: 'work', cafe: 'meetup', home: 'mine' }[id]),
     defeat: () => {
       S.coins += 3; S.kills++;
       if (S.kills >= 5 && !S.questDone) { S.questDone = true; S.coins += 30; toast('첫 퀘스트 완료! 코인 30개를 받았어요. 내 공간에서 모자를 사 보세요.'); }
@@ -136,6 +136,7 @@ function friendCard(id) {
       h('button', { className: 'bad', onclick: () => { if (confirm(`${name}님을 차단할까요? 서로 보이지 않아요.`)) { MannayoNet.block(id); close(); toast('차단했어요.'); } } }, '차단'), closeBtn()));
 }
 $('net').onclick = friendsBox;
+$('toRoom').onclick = () => openRoom();
 
 // ---- focus room: friends share one timer, talk only during breaks ----
 let room = null, roomChat = [];
