@@ -74,3 +74,11 @@ dialog .row { margin-top: 14px; }
 #seats { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 12px; }
 .seat { display: grid; justify-items: center; gap: 4px; width: 104px; padding: 8px; font-size: 14px; overflow-wrap: anywhere; }
 .garden { background: #cfe8b9; border-radius: 10px; padding: 8px 12px; font-size: 28px; line-height: 1.2; letter-spacing: 4px; overflow-wrap: anywhere; }
+
+.welcome { display: grid; gap: 10px; word-break: keep-all; }
+.welcome h2 { margin: 0 0 6px; font-size: 21px; }
+.welcome button { min-height: 46px; text-align: left; padding: 10px 14px; }
+.welcome button:not(.plain) { border-color: var(--teal); }
+.welcome small { display: block; font-weight: 400; color: var(--sub); }
+.welcome .plain { text-align: center; }
+.welcome button:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; background: var(--sun); }
