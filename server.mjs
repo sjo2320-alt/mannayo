@@ -45,7 +45,8 @@ const card = p => ({ id: p.id, x: p.x, y: p.y, dir: p.dir, label: p.label, look:
 const seated = plaza => [...plaza.values()].filter(p => p.seat).sort((a, b) => a.seat - b.seat);
 function sendRoom(plaza) {
   const people = seated(plaza), { phase, end } = plaza.room;
-  for (const me of people) send(me, { t: 'room', phase, left: Math.max(0, end - Date.now()), host: people[0] === me,
+  for (const me of people) send(me, { t: 'room', phase, left: Math.max(0, end - Date.now()), host: people[0] === me, stuck: hidden(people[0], me),   // stuck: the host is blocked, so nobody visible can start
+   
     list: people.filter(p => p === me || !hidden(p, me)).map(p => ({ id: p.id, label: p.label, look: p.look, me: p === me })) });
 }
 

@@ -84,6 +84,7 @@ g2.tell({ t: 'start' }); g2.close(); const g3 = await join('G', 'focusroom11'); 
 check('혼자 새로고침해도 타이머가 유지된다', g3.last('room').phase === 'focus');
 const k = await join('K', 'focusroom11'); k.tell({ t: 'sit', on: true }); k.tell({ t: 'block', id: g3.id });
 check('작업실에서도 차단하면 서로 안 보인다', k.last('room').list.length === 1 && g3.last('room').list.length === 1);
+check('방장을 차단한 사람에게 새 작업실을 안내한다', k.last('room').stuck === true && g3.last('room').stuck === false);
 document.getElementById('out').textContent = `${out.length}개 중 ${out.filter(x => x.startsWith('통과')).length}개 통과\n` + out.join('\n');
 window.simDone = true;
 </script>

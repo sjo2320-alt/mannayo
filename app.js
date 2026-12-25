@@ -31,7 +31,7 @@ const HATS = [['', '없음', 0], ['#e2502f', '빨간 모자', 20], ['#2f7fc1', '
 const KEY = 'mannayo.v1';
 const fresh = () => ({
   me: null, coins: 0, wallet: 50000, kills: 0, questDone: false, hats: [''],
-  tasks: [], sessions: [], focusDone: [], workStart: null, focusEnd: null, quiet: false,
+  tasks: [], sessions: [], focusDone: [], flowers: [], workStart: null, focusEnd: null, quiet: false,
   links: {}, follows: {}, talks: {}, dates: [],
   meetups: [
     { id: 'm1', title: '연남동 아침 커피', kind: '커피', at: Date.now() + 26 * HOUR, place: '연남동 경의선숲길', max: 4, people: ['수지', '하나'], host: '수지' },
@@ -99,6 +99,7 @@ const script = src => new Promise((ok, no) => document.head.append(h('script', {
 // ---- plaza with invited friends ----
 const invited = () => location.hash.match(/^#p=([a-z0-9]{10,20})$/)?.[1];
 let netState = 'off';
+const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => (b % 36).toString(36)).join('');
 function showNet() {
   const n = window.MannayoGame?.debug.friends.size || 0;
   $('net').textContent = { on: `친구 광장, 근처에 ${n}명`, lost: '다시 연결하는 중', full: '광장이 가득 찼어요', off: '친구와 같이하기' }[netState];
@@ -122,7 +123,7 @@ function friendsBox() {
   open(h('h3', {}, '친구와 같이하기'), h('p', {}, '나만의 광장을 만들고 링크로 친구를 초대하세요. 같은 광장에서 서로 보이고 말풍선으로 대화할 수 있어요.'),
     h('p', { className: 'sub' }, '친구에게는 닉네임, 공개한 동네, 캐릭터만 보여요.'),
     h('div', { className: 'row' }, h('button', { className: 'main', onclick: () => {
-      joinPlaza(Array.from(crypto.getRandomValues(new Uint8Array(16)), b => (b % 36).toString(36)).join(''));
+      joinPlaza(newCode());
       setTimeout(friendsBox, 700);
     } }, '광장 만들기'), closeBtn()));
 }
@@ -144,18 +145,21 @@ function openRoom() {
   if (!window.MannayoNet?.code && c) joinPlaza(c);
 }
 function gotRoom(m) {
-  if (room?.phase === 'focus' && m.phase === 'rest') { S.focusDone.push(Date.now()); save(); toast('25분 집중 완료! 5분 쉬면서 이야기해요.'); }
+  if (room?.phase === 'focus' && m.phase === 'rest') { S.focusDone.push(Date.now()); bloom(); save(); toast('25분 집중 완료! 내 정원에 꽃이 피었어요. 5분 쉬어요.'); }
   room = { ...m, end: Date.now() + m.left };
   showRoom();
 }
 function roomHeard(id, text) { const p = room?.list.find(x => x.id === id); if (p) { roomChat = [...roomChat.slice(-49), [p.label, text]]; showRoom(); } }
+const FLOWERS = ['#e2502f', '#f2688b', '#d99a00', '#8b6bd6', '#2f7fc1'];
+const bloom = () => S.flowers.push(Math.random() * FLOWERS.length | 0);
 const focusToday = () => S.focusDone.filter(t => new Date(t).toDateString() === new Date().toDateString()).length;
 function showRoom() {
   if (tab !== 'room' || !$('roomClock')) return;
   const phase = room?.phase;
   $('roomCount').textContent = room ? `${room.list.length}명이 함께 있어요. 오늘 같이 집중 ${focusToday()}번` : { full: '자리가 가득 찼어요.' }[netState] || '연결하는 중이에요.';
-  $('roomState').textContent = { focus: '집중하는 중. 대화는 쉬는 시간에 열려요.', rest: '쉬는 시간이에요. 이야기 나눠요.', idle: room?.host ? '준비되면 시작해 주세요.' : '방장이 시작하면 함께 집중해요.' }[phase] || '';
+  $('roomState').textContent = { focus: '집중하는 중. 대화는 쉬는 시간에 열려요.', rest: '쉬는 시간이에요. 이야기 나눠요.', idle: room?.host ? '준비되면 시작해 주세요.' : room?.stuck ? '방장이 보이지 않아요. 새 작업실에서 바로 시작할 수 있어요.' : '방장이 시작하면 함께 집중해요.' }[phase] || '';
   $('roomStart').hidden = !(phase === 'idle' && room.host);
+  $('roomNew').hidden = !(phase === 'idle' && room.stuck);
   $('roomTalk').hidden = !room || phase === 'focus';
   $('seats').replaceChildren(...(room?.list || []).map((p, i) => {
     const kids = [face(p.look), h('span', {}, p.me ? p.label + ' (나)' : p.label)];
@@ -274,7 +278,7 @@ const mmss = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Stri
 const span = ms => { const m = Math.floor(ms / 60000); return m >= 60 ? `${m / 60 | 0}시간 ${m % 60}분` : `${m}분`; };
 function tickClock() {
   roomClock();
-  if (S.focusEnd && Date.now() >= S.focusEnd) { S.focusEnd = null; update(); toast('집중 시간이 끝났어요. 잠깐 쉬어요!'); }
+  if (S.focusEnd && Date.now() >= S.focusEnd) { S.focusEnd = null; bloom(); update(); toast('25분 집중 완료! 내 정원에 꽃이 피었어요. 잠깐 쉬어요.'); }
   if ($('focus')) $('focus').textContent = mmss(S.focusEnd ? S.focusEnd - Date.now() : 25 * 60000);
 }
 setInterval(tickClock, 1000);
@@ -286,7 +290,7 @@ const PAGES = {
       h('h1', {}, '같이 집중하는 작업실'), h('p', {}, '친구와 같은 타이머로 25분 집중하고 5분 쉬어요. 집중하는 동안에는 대화가 닫혀서 방해받지 않아요.'),
       h('p', { className: 'sub' }, '초대 링크를 받은 사람만 들어와요. 닉네임, 공개한 동네, 캐릭터만 보이고 할 일은 보이지 않아요.'),
       h('div', { className: 'row' }, h('button', { className: 'main', onclick: () => {
-        joinPlaza(Array.from(crypto.getRandomValues(new Uint8Array(16)), b => (b % 36).toString(36)).join(''));
+        joinPlaza(newCode());
       } }, '작업실 만들기'), back)];
     const input = h('input', { maxLength: 60, placeholder: '쉬는 시간 대화', 'aria-label': '작업실 대화', autocomplete: 'off' });
     setTimeout(showRoom);
@@ -295,6 +299,7 @@ const PAGES = {
       h('div', { className: 'row' }, h('button', { onclick: friendsBox }, '친구 초대'), back),
       h('div', { className: 'big', id: 'roomClock' }), h('p', { id: 'roomState', role: 'status' }),
       h('button', { className: 'main', id: 'roomStart', hidden: true, onclick: () => MannayoNet.start() }, '같이 집중하기'),
+      h('button', { className: 'main', id: 'roomNew', hidden: true, onclick: () => { joinPlaza(newCode()); toast('새 작업실이에요. 친구를 다시 초대해 주세요.'); } }, '새 작업실 만들기'),
       h('ul', { id: 'seats', 'aria-label': '함께 있는 사람' }),
       h('div', { id: 'roomTalk', hidden: true }, h('div', { className: 'talk', id: 'roomLog' }),
         h('form', { className: 'row', onsubmit: e => {
@@ -376,6 +381,8 @@ const PAGES = {
       h('h2', {}, '남에게 보이는 내 프로필'),
       h('p', {}, [m.name, m.showArea && m.area, ageText(m.age, m.ageMode), m.showJob && m.job].filter(Boolean).join(', '), h('br'), m.bio || '소개가 아직 없어요.'),
       h('button', { onclick: editMe }, '프로필과 공개 설정 바꾸기'),
+      h('h2', {}, '내 정원'), h('p', { className: 'sub' }, S.flowers.length ? `집중해서 피운 꽃 ${S.flowers.length}송이` : '25분 집중을 마치면 꽃이 한 송이씩 피어요. 혼자 해도 같이 해도 좋아요.'),
+      S.flowers.length > 0 && h('div', { className: 'garden', 'aria-hidden': 'true' }, S.flowers.slice(-60).map(c => h('span', { style: 'color:' + FLOWERS[c] }, '✿'))),
       h('h2', {}, '모자 가게'), h('p', { className: 'sub' }, '광장 풀밭에서 말랑이를 잡으면 코인을 받아요.'),
       h('div', { className: 'row' }, HATS.map(([c, n, price]) => {
         const own = S.hats.includes(c), on = (m.look.hat || '') === c;
