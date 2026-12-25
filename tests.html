@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="ko"><meta charset="utf-8"><title>규칙 테스트</title>
+<pre id="out"></pre>
+<script src="domain.js"></script>
+<script>
+const M = 60000, S = 1e12, out = []; let bad = 0;
+const eq = (name, got, want) => { const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) bad++; out.push(`${ok ? '통과' : '실패'}  ${name}${ok ? '' : `  (결과 ${JSON.stringify(got)}, 기대 ${JSON.stringify(want)})`}`); };
+for (const [name, min, rate] of [['5시간', 300, 100], ['4시간 59분', 299, 80], ['4시간', 240, 80], ['3시간 59분', 239, 60], ['3시간', 180, 60], ['2시간', 120, 40], ['1시간', 60, 20], ['59분', 59, 0], ['0분', 0, 0], ['약속 후', -1, 0]])
+  eq('환불 ' + name, refund(10000, S, S - min * M), { rate, mine: rate * 100, theirs: 10000 - rate * 100 });
+eq('홀수 금액도 합계가 맞음', refund(9999, S, S - 240 * M), { rate: 80, mine: 7999, theirs: 2000 });
+eq('정상 참석', settle('attended', 10000, S, S), 10000);
+eq('상대 노쇼', settle('they_noshow', 10000, S, S), 20000);
+eq('안전 취소는 직전에도 전액', settle('safety', 10000, S, S), 10000);
+eq('합의 취소', settle('mutual', 10000, S, S), 10000);
+eq('귓속말: 일방 팔로우 불가', canWhisper({ following: true }), false);
+eq('귓속말: 맞팔 가능', canWhisper({ following: true, followsMe: true }), true);
+eq('귓속말: 차단하면 불가', canWhisper({ following: true, followsMe: true, blocked: true }), false);
+eq('나이 표시', ['exact', 'five', 'decade', 'hidden'].map(m => ageText(28, m)), ['28세', '25~29세', '20대', '']);
+document.getElementById('out').textContent = `${out.length}개 중 ${out.length - bad}개 통과\n\n` + out.join('\n');
+</script></html>
