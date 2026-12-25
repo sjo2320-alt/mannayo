@@ -50,6 +50,41 @@ function sendRoom(plaza) {
     list: people.filter(p => p === me || !hidden(p, me)).map(p => ({ id: p.id, label: p.label, look: p.look, me: p === me })) });
 }
 
+// Invite-only classes. Kept on disk because they are booked ahead. The meeting link goes only to the host and people signed up.
+const BOOK = path.join(DATA, 'classes.json'), DAY = 86400000;
+let books = {};
+try { books = JSON.parse(fs.readFileSync(BOOK, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') console.error('classes not loaded', e.message); }
+const saveBooks = () => { try { fs.writeFileSync(BOOK + '.tmp', JSON.stringify(books)); fs.renameSync(BOOK + '.tmp', BOOK); } catch (e) { console.error('classes not saved', e.message); } };
+const bookOf = code => createHash('sha256').update(code).digest('hex').slice(0, 24);
+function sendClasses(plaza, book) {
+  for (const me of plaza.values()) send(me, { t: 'classes', list: (books[book] || []).filter(c => !c.banned.includes(me.key) && !me.blocks.has(c.host)).map(c => {
+    const mine = c.host === me.key, joined = c.people.includes(me.key);
+    return { id: c.id, title: c.title, at: c.at, name: c.name, count: c.people.length, mine, joined, link: mine || joined ? c.link : undefined };
+  }) });
+}
+function ban(book, host, key) { for (const c of books[book] || []) if (c.host === host && !c.banned.includes(key)) { c.banned.push(key); c.people = c.people.filter(k => k !== key); } }
+function classAction(m, me, book, now) {
+  const list = books[book] || [], c = list.find(x => x.id === m.id);
+  if (m.t === 'class-add') {
+    const title = clean(m.title, 40), link = String(m.link ?? '').trim(), at = Number(m.at);
+    if (!title || link.length > 300 || !/^https:\/\/[^\s"<>]+$/.test(link) || !(at > now && at < now + 90 * DAY)) return '강의 내용을 다시 확인해 주세요.';
+    if (list.filter(x => x.host === me.key).length >= 3 || list.length >= 20 || !books[book] && Object.keys(books).length >= 500) return '지금은 강의를 더 열 수 없어요.';
+    books[book] = [...list, { id: createHash('sha256').update(me.key + now + Math.random()).digest('hex').slice(0, 12), title, link, at, host: me.key, name: me.label, people: [], banned: [...me.blocks] }];
+  } else if (!c || c.banned.includes(me.key)) return '없는 강의예요.';
+  else if (m.t === 'class-del') { if (c.host !== me.key) return '연 사람만 취소할 수 있어요.'; books[book] = list.filter(x => x !== c); if (!books[book].length) delete books[book]; }
+  else if (m.t === 'class-join') {
+    if (c.host === me.key) return;
+    c.people = c.people.filter(k => k !== me.key);
+    if (m.on) { if (c.people.length >= 30) return '자리가 가득 찼어요.'; c.people.push(me.key); }
+  }
+  saveBooks();
+}
+setInterval(() => {
+  let changed = false;
+  for (const [b, list] of Object.entries(books)) { const keep = list.filter(c => c.at > Date.now() - DAY); if (keep.length !== list.length) { changed = true; if (keep.length) books[b] = keep; else delete books[b]; } }
+  if (changed) saveBooks();
+}, 600000);
+
 const wss = new WebSocketServer({ noServer: true, maxPayload: 8192 });
 server.on('upgrade', (req, socket, head) => {
   let host; try { host = new URL(req.headers.origin).host; } catch {}
@@ -63,7 +98,7 @@ server.on('upgrade', (req, socket, head) => {
 });
 
 function connect(ws) {
-  let me = null, plaza = null, code = '';
+  let me = null, plaza = null, code = '', book = '';
   ws.alive = true;
   const wait = setTimeout(() => { if (!me) ws.close(); }, 10000);
   ws.on('pong', () => { ws.alive = true; });
@@ -77,6 +112,11 @@ function connect(ws) {
     else if (m.t === 'sit') {
       if (!!me.seat === !!m.on || now - me.sat < 300 && m.on) return;
       me.sat = now; me.seat = m.on ? nextSeat++ : 0; sendRoom(plaza);
+    } else if (['class-add', 'class-join', 'class-del'].includes(m.t)) {
+      if (now - me.acted < 200) return;
+      me.acted = now;
+      const problem = classAction(m, me, book, now);
+      if (problem) send(me, { t: 'notice', text: problem }); else sendClasses(plaza, book);
     } else if (m.t === 'start') {
       if (plaza.room.phase !== 'idle' || seated(plaza)[0] !== me) return;
       plaza.room = { phase: 'focus', end: now + FOCUS }; sendRoom(plaza);
@@ -97,7 +137,7 @@ function connect(ws) {
       } else if (me.blocks.size < 200) {
         me.blocks.add(p.key);
         send(me, { t: 'blocked', key: p.key }); send(me, { t: 'gone', id: p.id }); send(p, { t: 'gone', id: me.id });
-        sendRoom(plaza);
+        sendRoom(plaza); ban(book, me.key, p.key); saveBooks(); sendClasses(plaza, book);
       }
     }
   });
@@ -121,11 +161,13 @@ function connect(ws) {
     const area = clean(m.area, 12);
     me = { ws, id: nextId++, key: createHash('sha256').update(secret).digest('hex').slice(0, 24), label: (area ? area + ' ' : '') + name,
       look: { hair: color(m.look?.hair, '#30303a'), top: color(m.look?.top, '#17a398'), hat: color(m.look?.hat, '') },
-      x, y, dir: 0, at: Date.now(), slack: 60, said: 0, reported: 0, seat: 0, sat: 0, lines: [], dirty: false, seen: new Set(),
+      x, y, dir: 0, at: Date.now(), slack: 60, said: 0, reported: 0, seat: 0, sat: 0, acted: 0, lines: [], dirty: false, seen: new Set(),
       blocks: new Set((Array.isArray(m.blocks) ? m.blocks : []).slice(0, 200).map(String)) };
     plaza.set(me.id, me);
     send(me, { t: 'welcome', id: me.id, x, y });
     clearTimeout(wait);
+    book = bookOf(code); for (const k of me.blocks) ban(book, me.key, k);
+    sendClasses(plaza, book);
   }
   function move(m, now) {
     const x = Number(m.x), y = Number(m.y);

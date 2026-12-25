@@ -28,6 +28,8 @@
       else if (m.t === 'gone') { G.leave(m.id); N.count(); }
       else if (m.t === 'say') { if (seat) N.heard(m.id, m.text); else G.hear(m.id, m.text); }
       else if (m.t === 'room') N.room(m);
+      else if (m.t === 'classes') N.classes(m.list);
+      else if (m.t === 'notice') N.notice(m.text);
       else if (m.t === 'fix') G.place(m.x, m.y);
       else if (m.t === 'full') { full = true; wanted = false; }
       else if (m.t === 'reported') N.notice('신고를 보냈어요.');
@@ -41,7 +43,7 @@
     };
   }
   const N = window.MannayoNet = {
-    me: null, status: null, room: null, heard: null, count: null, notice: null,
+    me: null, status: null, room: null, heard: null, classes: null, act: send, count: null, notice: null,
     get online() { return ws?.readyState === 1; },
     get code() { return code; },
     join(c) { if (ws) { const old = ws; ws = null; old.onclose = null; old.close(); G.leave(); } code = c; wanted = true; retry = 0; connect(); },

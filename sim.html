@@ -13,7 +13,7 @@ sim.server.listen = () => {};
 window.process = { env: { FOCUS_MS: 1500, REST_MS: 1500 } };
 const map = {
   'node:http': 'export default { createServer: () => window.sim.server };',
-  'node:fs': 'export default { mkdirSync() {}, readFile() {}, appendFile: (p, t, cb) => { window.sim.files.push(JSON.parse(t)); cb(); } };',
+  'node:fs': 'export default { mkdirSync() {}, readFileSync() { throw Object.assign(new Error("none"), { code: "ENOENT" }); }, writeFileSync: (p, t) => { window.sim.books = JSON.parse(t); }, renameSync() {}, readFile() {}, appendFile: (p, t, cb) => { window.sim.files.push(JSON.parse(t)); cb(); } };',
   'node:path': 'export default { resolve: x => x, join: (...a) => a.join("/") };',
   'node:crypto': 'export const createHash = () => { let s = ""; return { update(x) { s += x; return this; }, digest() { let a = 7, b = 11; for (const c of s) { a = Math.imul(a ^ c.charCodeAt(0), 16777619) >>> 0; b = Math.imul(b + c.charCodeAt(0), 2654435761) >>> 0; } return (a.toString(16) + b.toString(16)).padEnd(64, "0"); } }; };',
   'ws': 'export class WebSocketServer extends window.sim.Emitter { constructor() { super(); this.clients = new Set(); } handleUpgrade(r, s, h, cb) { this.clients.add(s); cb(s); } };'
@@ -67,6 +67,19 @@ const a2 = await join('A');
 check('차단당한 쪽이 재접속해도 안 보인다', !sees(a2, b2) && !sees(b2, a2));
 check('다른 사이트에서 온 접속을 거절한다', connect('https://evil.test', 'e').refused === true);
 const bad = connect('https://a.test', 'bad'); bad.emit('message', 'null'); check('잘못된 첫 메시지는 끊는다', bad.readyState === 3);
+const t1 = await join('T', 'classroom11'), p1 = await join('P', 'classroom11'), q1 = await join('Q', 'classroom11'), cls = s => s.last('classes').list, L = 'https://meet.example/abc';
+t1.tell({ t: 'class-add', title: '기초', at: Date.now() + 3600000, link: 'javascript:alert(1)' });
+check('https가 아닌 링크는 거절한다', cls(t1).length === 0 && !!t1.last('notice')); await wait(220);
+t1.tell({ t: 'class-add', title: '기초', at: Date.now() + 3600000, link: L }); const cid = cls(t1)[0]?.id;
+check('강의는 보이고 링크는 연 사람만 본다', cls(t1)[0].link === L && cls(p1)[0].title === '기초' && !JSON.stringify(p1.got).includes(L));
+check('다른 광장에는 강의가 안 보인다', !cls(a2).length);
+p1.tell({ t: 'class-join', id: cid, on: true }); check('신청하면 링크를 받고 다른 사람은 못 받는다', cls(p1)[0].link === L && !JSON.stringify(q1.got).includes(L)); await wait(220);
+q1.tell({ t: 'class-del', id: cid }); check('연 사람만 취소할 수 있다', cls(t1).length === 1);
+p1.tell({ t: 'class-join', id: cid, on: false }); check('신청을 취소하면 링크가 빠진다', !cls(p1)[0].link && cls(t1)[0].count === 0); await wait(220);
+p1.tell({ t: 'class-join', id: cid, on: true }); t1.tell({ t: 'block', id: p1.id });
+check('차단하면 신청과 강의가 사라진다', cls(p1).length === 0 && cls(t1)[0].count === 0); await wait(220);
+p1.tell({ t: 'class-join', id: cid, on: true }); check('차단된 사람은 다시 신청할 수 없다', cls(t1)[0].count === 0);
+t1.close(); p1.close(); const p2 = await join('P', 'classroom11'); check('연 사람이 없어도 차단이 유지된다', cls(p2).length === 0 && cls(q1).length === 1);
 window.simTools = { join, wait, check, out, connect };
 const h = await join('H', 'focusroom11'), g = await join('G', 'focusroom11');
 h.tell({ t: 'sit', on: true }); g.tell({ t: 'sit', on: true });
