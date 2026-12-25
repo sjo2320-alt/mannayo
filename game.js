@@ -1,31 +1,7 @@
 // 2D plaza. Loaded only when the plaza tab opens; draws nothing while stopped or hidden.
 (() => {
-  const T = 32, W = 40, H = 28, FRAME = 1000 / 30;
-  const PLACES = [
-    { id: 'office', name: '사무실', x: 3, y: 2, color: '#4f7cac', roof: '#2c4a6b' },
-    { id: 'cafe', name: '카페', x: 29, y: 2, color: '#c98a4b', roof: '#7a4a24' },
-    { id: 'class', name: '강의실', x: 3, y: 19, color: '#7a9e5f', roof: '#48663a' },
-    { id: 'home', name: '우리집', x: 16, y: 2, color: '#d6705c', roof: '#8a3a32' }
-  ];                                    // each is 8 x 5 tiles with its door at the bottom centre
-  const FIELD = { x: 27, y: 17, w: 12, h: 10 };
+  const { T, W, H, PLACES, FIELD, map, solid, free } = MannayoMap, FRAME = 1000 / 30;
   const TILE = { g: 0, p: 1, w: 2, t: 3, f: 4, x: 5 };
-
-  // ---- map ----
-  const map = Array.from({ length: H }, () => Array(W).fill('g'));
-  const fill = (x, y, w, h, c) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) map[j][i] = c; };
-  for (let i = 0; i < W; i++) { map[0][i] = map[H - 1][i] = 't'; }
-  for (let j = 0; j < H; j++) { map[j][0] = map[j][W - 1] = 't'; }
-  fill(2, 8, 36, 2, 'p'); fill(12, 10, 15, 8, 'p'); fill(18, 18, 3, 8, 'p'); fill(6, 24, 14, 2, 'p'); fill(6, 10, 2, 9, 'p');
-  fill(21, 21, 7, 2, 'p');
-  fill(18, 12, 4, 3, 'w');
-  for (const p of PLACES) { fill(p.x, p.y, 8, 5, 'b'); fill(p.x + 3, p.y + 5, 2, 1, 'p'); }
-  for (let i = 0; i < FIELD.w; i++) { map[FIELD.y][FIELD.x + i] = 'x'; map[FIELD.y + FIELD.h - 1][FIELD.x + i] = 'x'; }
-  for (let j = 0; j < FIELD.h; j++) { map[FIELD.y + j][FIELD.x] = 'x'; map[FIELD.y + j][FIELD.x + FIELD.w - 1] = 'x'; }
-  fill(FIELD.x, 21, 1, 2, 'p');
-  for (const [x, y] of [[13, 3], [14, 5], [26, 4], [27, 6], [10, 12], [3, 13], [10, 16], [24, 24], [23, 26], [30, 12], [34, 14], [37, 11], [13, 21], [15, 19]]) map[y][x] = 't';
-  for (const [x, y] of [[12, 6], [25, 6], [4, 11], [9, 14], [28, 11], [32, 13], [36, 14], [22, 25], [14, 20], [25, 19], [3, 16]]) map[y][x] = 'f';
-  const solid = (tx, ty) => tx < 0 || ty < 0 || tx >= W || ty >= H || 'wtbx'.includes(map[ty][tx]);
-  const free = (x, y) => ![[-9, -4], [9, -4], [-9, 6], [9, 6]].some(([a, b]) => solid(Math.floor((x + a) / T), Math.floor((y + b) / T)));
 
   // ---- art: files in assets/ replace the built-in drawing when they exist ----
   const art = {};
@@ -90,7 +66,7 @@
   }
 
   // ---- world ----
-  let cv, c, hooks, raf = 0, last = 0, now = 0, me, folk = [], slimes = [], keys = {}, path = [], target = null, inside = null, swing = 0, paused = true;
+  let cv, c, hooks, raf = 0, last = 0, now = 0, me, folk = [], slimes = [], keys = {}, path = [], target = null, inside = null, swing = 0, paused = true, friends = new Map(), sent = 0;
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const person = (x, y, look) => ({ x, y, look, dir: 0, walk: 0, moving: false, say: '', until: 0 });
   const speak = (a, text) => { a.say = text.length > 60 ? text.slice(0, 60) + '…' : text; a.until = now + 2500 + text.length * 70; };
@@ -132,7 +108,14 @@
     if (kx || ky) { path = []; target = null; walk(me, kx, ky, 4.4); }
     else if (path.length) follow(me, path, 4.4);
     else me.moving = false;
-    if (target && dist(me, target) < 58) { path = []; const t = target; target = null; hooks.profile(t.id); }
+    if (target && dist(me, target) < 58) { path = []; const t = target; target = null; t.tx == null ? hooks.profile(t.id) : hooks.friend(t.id); }
+
+    for (const f of friends.values()) {     // glide towards the last position the server sent
+      const dx = f.tx - f.x, dy = f.ty - f.y, len = Math.hypot(dx, dy);
+      f.moving = len > 2;
+      if (len > 160) { f.x = f.tx; f.y = f.ty; } else if (len > 0) { const s = Math.min(len, Math.max(4.4, len / 5)); f.x += dx / len * s; f.y += dy / len * s; f.walk += s; }
+    }
+    if (now - sent > 100) { sent = now; hooks.moved(Math.round(me.x), Math.round(me.y), me.dir); }
 
     const door = PLACES.find(p => Math.abs(me.x - (p.x + 4) * T) < 30 && Math.abs(me.y - (p.y + 5) * T) < 14);
     if (door && inside !== door.id && (me.dir === 3)) { inside = door.id; keys = {}; path = []; hooks.enter(door.id); return; }
@@ -191,10 +174,10 @@
       c.fillStyle = '#201638'; c.fillRect(s.x - 6, s.y - 6 - b, 3, 5); c.fillRect(s.x + 3, s.y - 6 - b, 3, 5);
       if (s.hp < 3) { c.fillStyle = '#12302b'; c.fillRect(s.x - 13, s.y - 24, 26, 5); c.fillStyle = '#ff6b57'; c.fillRect(s.x - 12, s.y - 23, 8 * s.hp, 3); }
     }
-    const all = [...folk.filter(a => !hooks.blocked(a.id)), me].filter(seen).sort((a, b) => a.y - b.y);
+    const all = [...folk.filter(a => !hooks.blocked(a.id)), ...friends.values(), me].filter(seen).sort((a, b) => a.y - b.y);
     for (const a of all) drawPerson(c, a, a === me ? 0 : a.n);
     if (now < swing) { c.strokeStyle = '#fff'; c.lineWidth = 4; c.beginPath(); c.arc(me.x, me.y - 10, 30, 0, 6.3); c.stroke(); }
-    for (const a of all) label(a, a === me ? hooks.myLabel() : a.label, a === me ? '#ffc933' : '#fff');
+    for (const a of all) label(a, a === me ? hooks.myLabel() : a.label, a === me ? '#ffc933' : a.tx == null ? '#fff' : '#9df0d0');
     for (const a of all) bubble(a);
   }
   function frame(t) {
@@ -240,7 +223,7 @@
       cv.addEventListener('pointerdown', e => {
         const r = cv.getBoundingClientRect(), v = view(), x = e.clientX - r.left + v.x, y = e.clientY - r.top + v.y;
         document.activeElement?.blur();
-        const who = folk.find(a => !hooks.blocked(a.id) && Math.abs(a.x - x) < 20 && y > a.y - 40 && y < a.y + 12);
+        const who = [...friends.values(), ...folk].find(a => !hooks.blocked(a.id) && Math.abs(a.x - x) < 20 && y > a.y - 40 && y < a.y + 12);
         if (who) { target = who; path = dist(me, who) < 58 ? [] : route(me, who.x, who.y); return; }
         target = null;
         if (slimes.some(s => !s.dead && Math.hypot(s.x - x, s.y - y) < 24 && dist(s, me) < 62)) return G.attack();
@@ -257,6 +240,15 @@
       if (near) setTimeout(() => speak(near, hooks.answer(near.id, text)), 900);
       return !!near;
     },
+    place(x, y) { me.x = x; me.y = y; path = []; },
+    friend(p) {                             // add or update a real person
+      const f = friends.get(p.id);
+      if (!f) friends.set(p.id, { ...person(p.x, p.y, p.look), id: p.id, n: 1 + p.id % 7, label: p.label, dir: p.dir, tx: p.x, ty: p.y });
+      else { f.tx = p.x; f.ty = p.y; f.dir = p.dir; }
+    },
+    leave(id) { id == null ? friends.clear() : friends.delete(id); },
+    hear(id, text) { const f = friends.get(id); if (f) speak(f, text); },
+    nameOf: id => friends.get(id)?.label,
     attack() {
       if (paused || now < swing) return;
       swing = now + 220;
@@ -267,6 +259,6 @@
         if (s.hp <= 0) { s.dead = now + 6000; hooks.defeat(); }
       }
     },
-    debug: { free, route, solid, PLACES, step(n) { for (let i = 0; i < n; i++) { now += FRAME; tick(); } }, go(x, y) { path = route(me, x, y); return path.length; }, get me() { return me; }, get folk() { return folk; }, get slimes() { return slimes; } }
+    debug: { free, route, solid, PLACES, step(n) { for (let i = 0; i < n; i++) { now += FRAME; tick(); } }, go(x, y) { path = route(me, x, y); return path.length; }, get me() { return me; }, get folk() { return folk; }, get slimes() { return slimes; }, get friends() { return friends; } }
   };
 })();

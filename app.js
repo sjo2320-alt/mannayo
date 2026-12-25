@@ -65,7 +65,7 @@ function go(next) {
     ...TABS.map(([id, t]) => h('button', { onclick: () => go(id), 'aria-current': id === tab ? 'page' : null }, t)),
     h('small', {}, '시험판. 주민은 모두 가상이고 돈은 모의 금액이에요.'));
   $('plaza').hidden = tab !== 'plaza'; $('page').hidden = tab === 'plaza';
-  if (tab === 'plaza') startGame(); else { window.MannayoGame?.stop(); draw(); $('page').scrollTop = 0; }
+  if (tab === 'plaza') startGame(); else { window.MannayoNet?.pause(); window.MannayoGame?.stop(); draw(); $('page').scrollTop = 0; }
 }
 const draw = () => { if (tab !== 'plaza') $('page').replaceChildren(...PAGES[tab]()); };
 const update = () => { save(); draw(); hud(); };
@@ -74,9 +74,8 @@ const update = () => { save(); draw(); hud(); };
 let loading;
 function startGame() {
   hud();
-  loading ||= new Promise((ok, no) => {
-    document.head.append(h('script', { src: 'game.js', onload: ok, onerror: no }));
-  }).then(() => MannayoGame.init($('world'), {
+  loading ||= script('map.js').then(() => script('game.js')).then(() => MannayoGame.init($('world'), {
+    friend: friendCard, moved: (x, y, dir) => window.MannayoNet?.moved(x, y, dir),
     profile, blocked: id => !!rel(id).blocked, myLook: () => S.me.look,
     myLabel: () => (S.me.showArea && S.me.area ? S.me.area + ' ' : '') + S.me.name,
     answer: (id, text) => {
@@ -92,9 +91,50 @@ function startGame() {
       save(); hud();
     }
   }, RESIDENTS));
-  loading.then(() => { if (tab === 'plaza') MannayoGame.start(); }).catch(() => { loading = null; toast('광장을 불러오지 못했어요. 광장을 다시 눌러 주세요.'); });
+  loading.then(() => { if (tab === 'plaza') { MannayoGame.start(); const c = invited(); if (window.MannayoNet) MannayoNet.resume(); else if (c) joinPlaza(c); } }).catch(() => { loading = null; toast('광장을 불러오지 못했어요. 광장을 다시 눌러 주세요.'); });
 }
+const script = src => new Promise((ok, no) => document.head.append(h('script', { src, onload: ok, onerror: no })));
+
+// ---- plaza with invited friends ----
+const invited = () => location.hash.match(/^#p=([a-z0-9]{10,20})$/)?.[1];
+let netState = 'off';
+function showNet() {
+  const n = window.MannayoGame?.debug.friends.size || 0;
+  $('net').textContent = { on: `친구 광장, 근처에 ${n}명`, lost: '다시 연결하는 중', full: '광장이 가득 찼어요', off: '친구와 같이하기' }[netState];
+}
+function joinPlaza(code) {
+  (window.MannayoNet ? Promise.resolve() : script('net.js')).then(() => {
+    Object.assign(MannayoNet, { me: () => S.me, count: showNet, notice: toast, status: s => { netState = s; showNet(); } });
+    history.replaceState(null, '', '#p=' + code);
+    MannayoNet.join(code);
+  }).catch(() => toast('친구 광장을 불러오지 못했어요. 다시 눌러 주세요.'));
+}
+function friendsBox() {
+  const code = window.MannayoNet?.code;
+  if (code) {
+    const link = h('input', { readOnly: true, value: location.origin + location.pathname + '#p=' + code, 'aria-label': '초대 링크' });
+    return open(h('h3', {}, '친구 광장'), h('p', { className: 'sub' }, '이 링크를 받은 사람만 들어올 수 있어요. 아는 성인 친구에게만 보내세요.'), link,
+      h('div', { className: 'row' }, h('button', { className: 'main', onclick: () => { link.select(); navigator.clipboard?.writeText(link.value).then(() => toast('초대 링크를 복사했어요.'), () => {}); } }, '링크 복사'),
+        h('button', { onclick: () => { MannayoNet.quit(); history.replaceState(null, '', location.pathname); close(); } }, '혼자 있기'), closeBtn()));
+  }
+  open(h('h3', {}, '친구와 같이하기'), h('p', {}, '나만의 광장을 만들고 링크로 친구를 초대하세요. 같은 광장에서 서로 보이고 말풍선으로 대화할 수 있어요.'),
+    h('p', { className: 'sub' }, '친구에게는 닉네임, 공개한 동네, 캐릭터만 보여요.'),
+    h('div', { className: 'row' }, h('button', { className: 'main', onclick: () => {
+      joinPlaza(Array.from(crypto.getRandomValues(new Uint8Array(16)), b => (b % 36).toString(36)).join(''));
+      setTimeout(friendsBox, 700);
+    } }, '광장 만들기'), closeBtn()));
+}
+function friendCard(id) {
+  const name = MannayoGame.nameOf(id);
+  if (!name) return;
+  const why = h('input', { maxLength: 200, placeholder: '무슨 일이 있었나요?', 'aria-label': '신고 이유' });
+  open(h('h3', {}, name), h('p', { className: 'sub' }, '초대받아 들어온 실제 사람이에요.'), why,
+    h('div', { className: 'row' }, h('button', { onclick: () => { MannayoNet.report(id, why.value); close(); } }, '신고'),
+      h('button', { className: 'bad', onclick: () => { if (confirm(`${name}님을 차단할까요? 서로 보이지 않아요.`)) { MannayoNet.block(id); close(); toast('차단했어요.'); } } }, '차단'), closeBtn()));
+}
+$('net').onclick = friendsBox;
 function hud() {
+  showNet();
   $('coins').textContent = `코인 ${S.coins}`;
   $('quest').textContent = S.questDone ? `잡은 말랑이 ${S.kills}` : `퀘스트: 풀밭에서 말랑이 잡기 ${S.kills}/5`;
 }
@@ -102,7 +142,8 @@ $('sayForm').onsubmit = e => {
   e.preventDefault();
   const t = $('sayText').value.trim();
   if (!t || !window.MannayoGame) return;
-  if (!MannayoGame.say(t)) toast('가까이에 듣는 사람이 없어요.');
+  window.MannayoNet?.say(t);
+  if (!MannayoGame.say(t) && !window.MannayoNet?.online) toast('가까이에 듣는 사람이 없어요.');
   $('sayText').value = ''; $('sayText').blur();
 };
 $('hit').onclick = () => window.MannayoGame?.attack();
