@@ -111,6 +111,8 @@
     else if (path.length) follow(me, path, 4.4);
     else me.moving = false;
     if (target && dist(me, target) < 58) { path = []; const t = target; target = null; t.tx == null ? hooks.profile(t.id) : hooks.friend(t.id); }
+    // They moved on while I was walking: go after them, or give up. Otherwise the card would pop up much later.
+    if (target && !path.length && (target.tx != null && !friends.has(target.id) || !(path = route(me, target.x, target.y)).length)) target = null;
 
     for (const f of friends.values()) {     // glide towards the last position the server sent
       const dx = f.tx - f.x, dy = f.ty - f.y, len = Math.hypot(dx, dy);
@@ -242,7 +244,7 @@
       if (near) setTimeout(() => speak(near, hooks.answer(near.id, text)), 900);
       return !!near;
     },
-    place(x, y) { me.x = x; me.y = y; path = []; },
+    place(x, y) { me.x = x; me.y = y; path = []; target = null; },
     friend(p) {                             // add or update a real person
       const f = friends.get(p.id);
       if (!f) friends.set(p.id, { ...person(p.x, p.y, p.look), id: p.id, n: 1 + p.id % 7, label: p.label, dir: p.dir, tx: p.x, ty: p.y });

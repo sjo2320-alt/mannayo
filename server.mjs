@@ -197,7 +197,7 @@ function connect(ws, ip) {
     me = { ws, id: nextId++, key: createHash('sha256').update(secret).digest('hex').slice(0, 24), label: (area ? area + ' ' : '') + name,
       look: { hair: color(m.look?.hair, '#30303a'), top: color(m.look?.top, '#17a398'), hat: color(m.look?.hat, '') },
       x, y, dir: 0, at: Date.now(), slack: 60, said: 0, reported: 0, seat: 0, sat: 0, acted: 0, lines: [], dirty: false, seen: new Set(),
-      blocks: new Set((Array.isArray(m.blocks) ? m.blocks : []).slice(0, 200).map(String)) };
+      blocks: new Set((Array.isArray(m.blocks) ? m.blocks : []).filter(k => /^[0-9a-f]{24}$/.test(k)).slice(0, 200)) };
     plaza.set(me.id, me);
     send(me, { t: 'welcome', id: me.id, x, y });
     clearTimeout(wait);
