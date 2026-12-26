@@ -71,6 +71,8 @@ function go(next) {
 }
 const draw = () => { if (tab !== 'plaza') $('page').replaceChildren(...PAGES[tab]().filter(Boolean)); };
 const update = () => { save(); draw(); hud(); showSoon(); };
+// For timers: the work and room pages hold half-typed text, so they are not rebuilt behind the user's back.
+const refresh = () => { save(); if (tab !== 'work' && tab !== 'room') draw(); hud(); showSoon(); };
 
 // ---- plaza ----
 let loading;
@@ -241,7 +243,7 @@ function profile(id) {
       h('button', { onclick: () => {
         f.following = !f.following;
         if (!f.following) f.followsMe = false;
-        else setTimeout(() => { if (f.following && !f.blocked) { f.followsMe = true; save(); toast(`${r.name}님도 나를 팔로우했어요.`); if ($('box').open && $('box').dataset.id === id) profile(id); draw(); } }, 2500);
+        else setTimeout(() => { if (f.following && !f.blocked) { f.followsMe = true; save(); toast(`${r.name}님도 나를 팔로우했어요.`); if ($('box').open && $('box').dataset.id === id) profile(id); refresh(); } }, 2500);
         update(); profile(id);
       } }, f.following ? '팔로우 취소' : '팔로우'),
       h('button', { disabled: !canWhisper(f), onclick: () => whisper(id) }, '귓속말')),
@@ -282,7 +284,7 @@ function answer(did) {
   const r = resident(d.with), yes = r.wants.includes(d.kind) && !rel(d.with).blocked;
   d.state = yes ? 'accepted' : 'declined';
   if (!yes) rel(d.with).declinedAt = Date.now();
-  update(); toast(yes ? `${r.name}님이 받아들였어요! 만남에서 약속을 정하세요.` : `${r.name}님이 정중히 거절했어요.`);
+  refresh(); toast(yes ? `${r.name}님이 받아들였어요! 만남에서 약속을 정하세요.` : `${r.name}님이 정중히 거절했어요.`);
 }
 function plan(d) {
   const at = h('input', { type: 'datetime-local', required: true, value: localInput(Date.now() + 24 * HOUR), min: localInput(Date.now()) });
@@ -320,8 +322,9 @@ const mmss = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Stri
 const span = ms => { const m = Math.floor(ms / 60000); return m >= 60 ? `${m / 60 | 0}시간 ${m % 60}분` : `${m}분`; };
 function tickClock() {
   roomClock();
-  if (S.focusEnd && Date.now() >= S.focusEnd) { S.focusEnd = null; bloom(); update(); toast('25분 집중 완료! 내 정원에 꽃이 피었어요. 잠깐 쉬어요.'); }
+  if (S.focusEnd && Date.now() >= S.focusEnd) { S.focusEnd = null; bloom(); refresh(); toast('25분 집중 완료! 내 정원에 꽃이 피었어요. 잠깐 쉬어요.'); }
   if ($('focus')) $('focus').textContent = mmss(S.focusEnd ? S.focusEnd - Date.now() : 25 * 60000);
+  if ($('focusGo')) $('focusGo').textContent = S.focusEnd ? '그만하기' : '집중 시작';
 }
 setInterval(tickClock, 1000);
 
@@ -372,7 +375,7 @@ const PAGES = {
           h('p', { className: 'sub' }, S.workStart ? `${new Date(S.workStart).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })}에 시작했어요.` : '아직 시작 전이에요.'),
           h('button', { className: S.workStart ? '' : 'main', onclick: () => { if (S.workStart) { S.sessions.push({ from: S.workStart, to: Date.now() }); S.workStart = null; } else S.workStart = Date.now(); update(); } }, S.workStart ? '업무 종료' : '업무 시작')),
         h('div', {}, h('h2', {}, '집중 타이머'), h('div', { className: 'big', id: 'focus' }), h('p', { className: 'sub' }, '25분 동안 한 가지만 해요.'),
-          h('button', { onclick: () => { S.focusEnd = S.focusEnd ? null : Date.now() + 25 * 60000; update(); } }, S.focusEnd ? '그만하기' : '집중 시작'))),
+          h('button', { id: 'focusGo', onclick: () => { S.focusEnd = S.focusEnd ? null : Date.now() + 25 * 60000; update(); } }, S.focusEnd ? '그만하기' : '집중 시작'))),
       h('h2', {}, '할 일'),
       h('form', { className: 'row', onsubmit: e => { e.preventDefault(); const t = input.value.trim(); if (!t) return; S.tasks.unshift({ id: uid(), text: t, due: due.value, done: false }); update(); document.querySelector('#page form input').focus(); } }, input, due, h('button', { className: 'main' }, '추가')),
       h('br'),
