@@ -35,7 +35,9 @@ const plazas = new Map();                    // code -> Map(id -> person)
 const addresses = new Map();
 let nextId = Date.now() % 1e9,   // ids from before a restart must not point at someone else
   nextSeat = 1;
-const clean = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n);
+// Blank or direction-changing letters make empty, copied or mirrored names.
+const UNSEEN = /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180e\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ufeff\uffa0]/g;
+const clean = (v, n) => { const s = String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(UNSEEN, '').trim().slice(0, n); return /[^\s\u200d\ufe0f]/.test(s) ? s : ''; };
 const color = (v, d) => /^#[0-9a-f]{6}$/i.test(v) ? v : d;
 const send = (p, m) => { if (p.ws.readyState === 1 && p.ws.bufferedAmount < 65536) p.ws.send(JSON.stringify(m)); };
 const hidden = (a, b) => a.blocks.has(b.key) || b.blocks.has(a.key);
@@ -113,7 +115,7 @@ server.on('upgrade', (req, socket, head) => {
 });
 
 // A flood of reports must not fill the disk that the chat shares. Phones can share an address, so the limit is wide.
-const reports = new Map();
+const reports = new Map(), REPORTS = Number(process.env.REPORTS_A_DAY) || 5000;   // everyone together: about 6 MB a day at most
 setInterval(() => reports.clear(), DAY);
 
 function connect(ws, ip) {
@@ -161,13 +163,13 @@ function connect(ws, ip) {
       if (m.t === 'report') {
         if (now - me.reported < 5000) return send(me, { t: 'notice', text: '방금 신고를 보냈어요. 또 보내려면 5초 뒤에 다시 눌러 주세요.' });
         const sent = (reports.get(ip) || 0) + 1;
-        if (sent > 100) return send(me, { t: 'notice', text: '오늘 보낼 수 있는 신고를 다 썼어요. 문의 메일로 알려 주세요.' });
-        reports.set(ip, sent); me.reported = now;
+        if (sent > 100 || (reports.get('all') || 0) >= REPORTS) return send(me, { t: 'notice', text: '오늘 보낼 수 있는 신고를 다 썼어요. 문의 메일로 알려 주세요.' });
+        reports.set(ip, sent); reports.set('all', (reports.get('all') || 0) + 1); me.reported = now;
         const line = { at: new Date(now).toISOString(), plaza: createHash('sha256').update(code).digest('hex').slice(0, 12), by: me.key, who: p.key, name: p.label, reason: clean(m.reason, 200), lastLines: p.lines };
         fs.appendFile(path.join(DATA, 'reports.jsonl'), JSON.stringify(line) + '\n', e => {
           if (!e) { console.log('report saved'); return send(me, { t: 'reported' }); }
           console.error('report not saved', e.code);
-          me.reported = 0; reports.set(ip, Math.max(0, (reports.get(ip) || 0) - 1));   // so they can try again at once
+          me.reported = 0; for (const k of [ip, 'all']) reports.set(k, Math.max(0, (reports.get(k) || 0) - 1));   // so they can try again at once
           send(me, { t: 'notice', text: '신고를 저장하지 못했어요. 다시 보내 주세요. 계속 안 되면 문의 메일로 알려 주세요.' });
         });
       } else if (me.blocks.size < 200) {
@@ -191,7 +193,7 @@ function connect(ws, ip) {
   });
 
   function hello(m) {
-    code = String(m.code); const name = clean(m.name, 10), secret = String(m.secret);
+    code = String(m.code); const name = clean(m.name, 10) || (m.name ? '이름 없음' : ''), secret = String(m.secret);
     if (!/^[a-z0-9]{10,20}$/.test(code) || !name || secret.length < 16 || secret.length > 64) return ws.close();
     plaza = plazas.get(code);
     if (!plaza && plazas.size >= MAX_PLAZAS) for (const [c, p] of plazas) if (!p.size) { plazas.delete(c); break; }

@@ -584,7 +584,7 @@ function editMe() {
   const sa = h('input', { type: 'checkbox', checked: m.showArea }), sj = h('input', { type: 'checkbox', checked: m.showJob });
   const hair = h('input', { type: 'color', value: m.look.hair, style: 'height:42px' }), top = h('input', { type: 'color', value: m.look.top, style: 'height:42px' });
   open(h('form', { onsubmit: e => {
-    e.preventDefault(); if (!name.value.trim()) { name.focus(); return toast('닉네임을 적어 주세요.'); }
+    e.preventDefault(); name.value = name.value.replace(/[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180e\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ufeff\uffa0]/g, '').trim(); if (!/[^\s\u200d\ufe0f]/.test(name.value)) { name.focus(); return toast('닉네임을 적어 주세요.'); }
     S.me = { name: name.value.trim(), age: Number(age.value), ageMode: mode.value, area: area.value.trim(), showArea: sa.checked, job: job.value.trim(), showJob: sj.checked, bio: bio.value.trim(), look: { hair: hair.value, top: top.value, hat: m.look.hat } };
     const ok = save(); if (ok || unsaved) close(); else return;
     go(first ? 'plaza' : tab);
