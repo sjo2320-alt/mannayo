@@ -34,7 +34,7 @@
       else if (m.t === 'notice') N.notice(m.text);
       else if (m.t === 'fix') G.place(m.x, m.y);
       else if (m.t === 'full') { full = true; wanted = false; }
-      else if (m.t === 'reported') N.notice('신고를 보냈어요.');
+      else if (m.t === 'reported') N.notice('신고가 접수됐어요.');
       else if (m.t === 'blocked') localStorage.setItem('mannayo.blocks', JSON.stringify([...new Set([...blocks(), m.key])]));
     };
     s.onclose = () => {

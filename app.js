@@ -196,7 +196,7 @@ function friendsBox() {
   const code = window.MannayoNet?.code, recent = spoke.filter(p => p.at > Date.now() - 600000);
   if (code) {
     const link = h('input', { readOnly: true, value: location.origin + location.pathname + '#p=' + code, 'aria-label': '초대 링크' });
-    return open(h('h3', {}, '친구 광장'), h('p', { className: 'sub' }, '이 링크를 받은 사람만 들어올 수 있어요. 아는 성인 친구에게만 보내세요.'), link,
+    return open(h('h3', {}, '친구 광장'), h('p', { className: 'sub' }, '링크를 아는 사람은 누구나 들어올 수 있어요. 믿는 성인 친구에게만 보내고, 다른 사람에게 전하지 말아 달라고 해 주세요.'), link,
       h('div', { className: 'row' }, h('button', { className: 'main', onclick: () => { link.select(); navigator.clipboard?.writeText(link.value).then(() => toast('초대 링크를 복사했어요.'), () => {}); } }, '링크 복사'),
         h('button', { onclick: () => { MannayoNet.quit(); classes = []; showSoon(); history.replaceState(null, '', location.pathname); close(); draw(); } }, '혼자 있기'), closeBtn()),
       recent.length > 0 && h('p', { className: 'sub' }, '최근에 말한 사람이에요. 나간 뒤에도 10분 동안 신고하거나 차단할 수 있어요.'),
@@ -212,14 +212,14 @@ function friendCard(id) {
   const name = friendName(id);
   if (!name) return;
   const why = h('input', { maxLength: 200, placeholder: '무슨 일이 있었나요?', 'aria-label': '신고 이유' });
-  open(h('h3', {}, name), h('p', { className: 'sub' }, '초대받아 들어온 실제 사람이에요.'), why,
+  open(h('h3', {}, name), h('p', { className: 'sub' }, '초대 링크로 들어온 실제 사람이에요. 이름만으로는 누구인지 확인할 수 없어요.'), why,
     h('div', { className: 'row' }, h('button', { onclick: () => { if (MannayoNet.report(id, why.value)) close(); else unsent(); } }, '신고'),
       h('button', { className: 'bad', onclick: () => { if (confirm(`${name}님을 차단할까요? 서로 보이지 않아요.`)) { if (!MannayoNet.block(id)) return unsent(); spoke = spoke.filter(p => p.id !== id); afterBlock(); } } }, '차단'), closeBtn()));
 }
 // Without accounts a blocked person can clear the browser and return on the same link, so offer a new one.
 function afterBlock() {
   open(h('h3', {}, '차단했어요'), h('p', {}, '이제 서로 보이지 않고 말도 들리지 않아요.'),
-    h('p', { className: 'sub' }, '초대 링크를 아는 사람은 다른 이름으로 다시 들어올 수 있어요. 걱정되면 새 광장으로 옮기고, 믿는 친구에게만 새 링크를 보내세요.'),
+    h('p', { className: 'sub' }, '차단한 사람도 이 링크를 알면 다른 기기나 이름으로 다시 들어올 수 있어요. 걱정되면 새 광장으로 옮기고, 믿는 친구에게만 새 링크를 보내세요.'),
     h('div', { className: 'row' }, h('button', { className: 'main', onclick: movePlaza }, '새 광장으로 옮기기'), closeBtn('여기 있기')));
 }
 $('net').onclick = friendsBox;
@@ -409,7 +409,7 @@ const PAGES = {
     const back = h('button', { onclick: () => go('work') }, '나가기');
     if (!window.MannayoNet?.code && !invited()) return [
       h('h1', {}, '같이 집중하는 작업실'), h('p', {}, '친구와 같은 타이머로 25분 집중하고 5분 쉬어요. 집중하는 동안에는 대화가 닫혀서 방해받지 않아요.'),
-      h('p', { className: 'sub' }, '초대 링크를 받은 사람만 들어와요. 닉네임, 공개한 동네, 캐릭터만 보이고 할 일은 보이지 않아요.'),
+      h('p', { className: 'sub' }, '초대 링크를 아는 사람만 들어와요. 닉네임, 공개한 동네, 캐릭터만 보이고 할 일은 보이지 않아요.'),
       h('div', { className: 'row' }, h('button', { className: 'main', onclick: () => {
         joinPlaza(newCode());
       } }, '작업실 만들기'), back)];
