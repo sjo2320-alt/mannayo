@@ -11,15 +11,16 @@ import WebSocket from 'ws';
 const PORT = 20000 + Math.floor(Math.random() * 20000), DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'mannayo-test-'));
 const FILE = path.join(DIR, 'reports.jsonl'), CODE = 'restarttest1';
 let child, bad = 0;
-const check = (name, ok) => { console.log(ok ? 'PASS' : 'FAIL', name); if (!ok) bad++; };
+const fail = why => { console.log('FAIL', why); bad++; if (process.env.GITHUB_ACTIONS) console.log('::error title=restart test::' + String(why).replace(/\s+/g, ' ')); };   // GitHub shows this line on the run's first page
+const check = (name, ok) => ok ? console.log('PASS', name) : fail(name);
 const lines = () => fs.readFileSync(FILE, 'utf8').trimEnd().split('\n').map(l => JSON.parse(l));
 
 function start() {
-  return new Promise((done, fail) => {
+  return new Promise((done, stop) => {
     child = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], { env: { ...process.env, PORT, DATA_DIR: DIR }, stdio: ['ignore', 'pipe', 'inherit'] });
     child.stdout.on('data', d => { if (String(d).includes('mannayo on')) done(); });
-    child.once('exit', c => fail(new Error('server stopped ' + c)));
-    child.once('error', fail);
+    child.once('exit', c => stop(new Error('server stopped ' + c)));
+    child.once('error', stop);
   });
 }
 // A hard kill, as in a crash: the server gets no chance to tidy up.
@@ -64,7 +65,7 @@ try {
 
   for (const p of ['reports.jsonl', 'data/reports.jsonl', '..%2freports.jsonl', 'classes.json']) check(`/${p} is not served`, (await fetch(`http://127.0.0.1:${PORT}/${p}`)).status === 404);
 } catch (e) {
-  console.log('FAIL', e.message); bad++;
+  fail(e.message);
 } finally {
   if (child && child.exitCode === null && !child.signalCode) await kill();
   fs.rmSync(DIR, { recursive: true, force: true });

@@ -575,7 +575,7 @@ function editMe() {
   const sa = h('input', { type: 'checkbox', checked: m.showArea }), sj = h('input', { type: 'checkbox', checked: m.showJob });
   const hair = h('input', { type: 'color', value: m.look.hair, style: 'height:42px' }), top = h('input', { type: 'color', value: m.look.top, style: 'height:42px' });
   open(h('form', { onsubmit: e => {
-    e.preventDefault(); if (!name.value.trim()) return toast('닉네임을 적어 주세요.');
+    e.preventDefault(); if (!name.value.trim()) { name.focus(); return toast('닉네임을 적어 주세요.'); }
     S.me = { name: name.value.trim(), age: Number(age.value), ageMode: mode.value, area: area.value.trim(), showArea: sa.checked, job: job.value.trim(), showJob: sj.checked, bio: bio.value.trim(), look: { hair: hair.value, top: top.value, hat: m.look.hat } };
     const ok = save(); if (ok || unsaved) close(); else return;
     go(first ? 'plaza' : tab);
@@ -587,5 +587,6 @@ function editMe() {
 }
 
 $('box').addEventListener('cancel', e => { if (!S.me) e.preventDefault(); });
+$('box').addEventListener('close', () => { if (!S.me) $('box').showModal(); });   // browsers close it anyway on a second Escape or back, which left an empty page
 for (const d of S.dates) if (d.state === 'asked') setTimeout(() => answer(d.id), 3000);
 if (S.me) go('plaza'); else editMe();
