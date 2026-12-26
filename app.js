@@ -134,7 +134,13 @@ function friendCard(id) {
   const why = h('input', { maxLength: 200, placeholder: '무슨 일이 있었나요?', 'aria-label': '신고 이유' });
   open(h('h3', {}, name), h('p', { className: 'sub' }, '초대받아 들어온 실제 사람이에요.'), why,
     h('div', { className: 'row' }, h('button', { onclick: () => { MannayoNet.report(id, why.value); close(); } }, '신고'),
-      h('button', { className: 'bad', onclick: () => { if (confirm(`${name}님을 차단할까요? 서로 보이지 않아요.`)) { MannayoNet.block(id); close(); toast('차단했어요.'); } } }, '차단'), closeBtn()));
+      h('button', { className: 'bad', onclick: () => { if (confirm(`${name}님을 차단할까요? 서로 보이지 않아요.`)) { MannayoNet.block(id); afterBlock(); } } }, '차단'), closeBtn()));
+}
+// Without accounts a blocked person can clear the browser and return on the same link, so offer a new one.
+function afterBlock() {
+  open(h('h3', {}, '차단했어요'), h('p', {}, '이제 서로 보이지 않고 말도 들리지 않아요.'),
+    h('p', { className: 'sub' }, '초대 링크를 아는 사람은 다른 이름으로 다시 들어올 수 있어요. 걱정되면 새 광장으로 옮기고, 믿는 친구에게만 새 링크를 보내세요.'),
+    h('div', { className: 'row' }, h('button', { className: 'main', onclick: () => { joinPlaza(newCode()); setTimeout(friendsBox, 700); } }, '새 광장으로 옮기기'), closeBtn('여기 있기')));
 }
 $('net').onclick = friendsBox;
 $('toRoom').onclick = () => openRoom();
