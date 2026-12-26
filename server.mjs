@@ -33,7 +33,8 @@ const server = http.createServer((req, res) => {
 
 const plazas = new Map();                    // code -> Map(id -> person)
 const addresses = new Map();
-let nextId = 1, nextSeat = 1;
+let nextId = Date.now() % 1e9,   // ids from before a restart must not point at someone else
+   nextSeat = 1;
 const clean = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n);
 const color = (v, d) => /^#[0-9a-f]{6}$/i.test(v) ? v : d;
 const send = (p, m) => { if (p.ws.readyState === 1 && p.ws.bufferedAmount < 65536) p.ws.send(JSON.stringify(m)); };
@@ -150,8 +151,9 @@ function connect(ws) {
       me.said = now; me.lines = [...me.lines.slice(-9), text];
       for (const p of plaza.values()) if (p !== me && !!p.seat === !!me.seat && (me.seat || near(p, me, HEAR)) && !hidden(p, me)) send(p, { t: 'say', id: me.id, text });
     } else if (m.t === 'block' || m.t === 'report') {
-      const p = plaza.get(m.id);
-      if (!p || p === me) return;
+      const here = plaza.get(m.id), p = here || plaza.left.find(x => x.id === m.id);   // someone may say something and leave
+      if (!p) return send(me, { t: 'notice', text: '나간 지 오래된 사람이라 처리하지 못했어요. 문의 메일로 알려 주세요.' });
+      if (p === me) return;
       if (m.t === 'report') {
         if (now - me.reported < 5000) return;
         me.reported = now;
@@ -159,7 +161,7 @@ function connect(ws) {
         fs.appendFile(path.join(DATA, 'reports.jsonl'), JSON.stringify(line) + '\n', e => e ? console.error('report not saved', e.message) : send(me, { t: 'reported' }));
       } else if (me.blocks.size < 200) {
         me.blocks.add(p.key);
-        send(me, { t: 'blocked', key: p.key }); send(me, { t: 'gone', id: p.id }); send(p, { t: 'gone', id: me.id });
+        send(me, { t: 'blocked', key: p.key }); send(me, { t: 'gone', id: p.id }); if (here) send(p, { t: 'gone', id: me.id });
         sendRoom(plaza); ban(book, me.key, p.key); if (!saveBooks()) send(me, { t: 'notice', text: '차단은 됐지만 저장하지 못했어요. 잠시 뒤 다시 접속해 주세요.' }); sendClasses(plaza, book);
       }
     }
@@ -168,6 +170,10 @@ function connect(ws) {
     clearTimeout(wait);
     if (!me) return;
     plaza.delete(me.id);
+    if (me.lines.length) {   // kept in memory for 10 minutes so they can still be reported
+      const gone = { id: me.id, key: me.key, label: me.label, lines: me.lines }, from = plaza;
+      from.left = [...from.left.slice(-49), gone]; setTimeout(() => { from.left = from.left.filter(x => x !== gone); }, 600000);
+    }
     for (const p of plaza.values()) send(p, { t: 'gone', id: me.id });
     if (me.seat) sendRoom(plaza);
     if (!plaza.size) { plaza.emptyAt = Date.now(); if (plaza.room.phase === 'idle') plazas.delete(code); }
@@ -179,7 +185,7 @@ function connect(ws) {
     plaza = plazas.get(code);
     if (!plaza && plazas.size >= MAX_PLAZAS) for (const [c, p] of plazas) if (!p.size) { plazas.delete(c); break; }
     if (!plaza && plazas.size >= MAX_PLAZAS || plaza && plaza.size >= MAX_PEOPLE) { ws.send('{"t":"full"}'); return ws.close(); }
-    if (!plaza) { plazas.set(code, plaza = new Map()); plaza.room = { phase: 'idle', end: 0 }; plaza.emptyAt = Date.now(); }
+    if (!plaza) { plazas.set(code, plaza = new Map()); plaza.room = { phase: 'idle', end: 0 }; plaza.left = []; plaza.emptyAt = Date.now(); }
     let x, y; do { x = Math.round((14 + Math.random() * 11) * T); y = Math.round((15.3 + Math.random() * 2) * T); } while (!free(x, y));
     const area = clean(m.area, 12);
     me = { ws, id: nextId++, key: createHash('sha256').update(secret).digest('hex').slice(0, 24), label: (area ? area + ' ' : '') + name,

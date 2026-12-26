@@ -65,6 +65,14 @@ check('차단하면 바로 서로 사라진다', a.last('gone')?.id === b.id && 
 const key = b.last('blocked')?.key; b.close(); a.got.length = 0;
 const b2 = await join('B', 'plazaplaza1', { blocks: [key] });
 check('재접속해도 차단이 유지된다', !!key && !sees(a, b2) && !sees(b2, a));
+const l1 = await join('L1', 'leaverplaza'), l2 = await join('L2', 'leaverplaza'), l3 = await join('L3', 'leaverplaza');
+l1.tell({ t: 'say', text: '나쁜말' }); l1.close();
+l2.tell({ t: 'report', id: l1.id, reason: '나감' });
+check('나간 사람도 신고된다', sim.files.at(-1)?.reason === '나감' && sim.files.at(-1).lastLines.includes('나쁜말') && !!l2.last('reported'));
+l2.tell({ t: 'block', id: l1.id }); const l4 = await join('L1', 'leaverplaza');
+check('나간 사람도 차단되고 다시 와도 안 보인다', !!l2.last('blocked') && !sees(l2, l4) && !sees(l4, l2) && sees(l3, l4));
+l3.tell({ t: 'report', id: 5, reason: 'x' });
+check('모르는 사람 신고는 실패를 알린다', !!l3.last('notice') && !l3.last('reported')); l2.close(); l3.close(); l4.close();
 await wait(750); b2.got.length = 0; a.tell({ t: 'say', text: '들려?' });
 check('차단한 사람의 말은 안 들린다', !b2.last('say'));
 const a2 = await join('A');

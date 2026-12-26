@@ -55,14 +55,23 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function merge(base, mine, theirs, key) {
   if (same(mine, base)) return theirs;
   if (same(theirs, base)) return mine;
+  if (key === 'date') return theirs;   // one agreement, one outcome
   if (['coins', 'wallet', 'kills'].includes(key) && typeof base === 'number') return theirs + mine - base;
   if (Array.isArray(mine) && Array.isArray(theirs)) {
     const old = base || [], find = (l, x) => l.find(y => y.id === x.id);
     if (![...mine, ...theirs].some(x => x?.id)) return [...theirs, ...mine.slice(old.length).filter(x => typeof x !== 'string' || !theirs.includes(x))];
-    return [...mine.filter(x => !find(old, x) && !find(theirs, x)), ...theirs.filter(x => find(mine, x) || !find(old, x)).map(x => find(mine, x) ? merge(find(old, x), find(mine, x), x) : x)];
+    return [...mine.filter(x => !find(old, x) && !find(theirs, x)), ...theirs.filter(x => find(mine, x) || !find(old, x)).map(x => find(mine, x) ? merge(find(old, x), find(mine, x), x, key === 'dates' ? 'date' : '') : x)];
   }
   if (mine && theirs && typeof mine === 'object' && typeof theirs === 'object') return Object.fromEntries([...new Set([...Object.keys(theirs), ...Object.keys(mine)])].map(k => [k, merge(base?.[k], mine[k], theirs[k], k)]));
   return mine;
+}
+// Money follows from what both tabs did, so the same date, hat or quest never counts twice.
+function mergeAll(base, mine, theirs) {
+  const all = merge(base, mine, theirs), both = (l, x) => !(base[l] || []).includes(x) && mine[l].includes(x) && theirs[l].includes(x);
+  all.wallet = all.dates.reduce((n, d) => n - (d.deposit || 0) + (d.back || 0), fresh().wallet);
+  for (const [c, , price] of HATS) if (both('hats', c)) all.coins += price;
+  if (!base.questDone && mine.questDone && theirs.questDone) all.coins -= 30;
+  return all;
 }
 // True when another tab had stored something newer, which this tab now shows.
 function sync() {
@@ -71,7 +80,7 @@ function sync() {
   if (raw === null || !tab) { location.reload(); return true; }
   try {
     const next = { ...fresh(), ...JSON.parse(raw) };
-    adopt(S, unsaved ? JSON.parse(JSON.stringify(merge(JSON.parse(seen) || {}, S, next))) : next);
+    adopt(S, unsaved ? JSON.parse(JSON.stringify(mergeAll({ ...fresh(), ...JSON.parse(seen) }, S, next))) : next);
   } catch { return false; }
   seen = raw; draw(); hud(); showSoon();
   return true;
@@ -167,20 +176,25 @@ function showNet() {
 }
 function joinPlaza(code) {
   return (window.MannayoNet ? Promise.resolve() : script('net.js')).then(() => {
-    Object.assign(MannayoNet, { me: () => S.me, count: showNet, notice: toast, room: gotRoom, heard: roomHeard, classes: l => { classes = l; showClasses(); showSoon(); }, status: s => { netState = s; if (s !== 'on') { room = null; classes = classes.map(c => ({ ...c, link: '' })); } showNet(); showRoom(); showClasses(); showSoon(); } });
+    Object.assign(MannayoNet, { me: () => S.me, count: showNet, notice: toast, room: gotRoom, heard: roomHeard, spoke: id => { const name = friendName(id); if (name) spoke = [{ id, name, at: Date.now() }, ...spoke.filter(p => p.id !== id)].slice(0, 8); }, classes: l => { classes = l; showClasses(); showSoon(); }, status: s => { netState = s; if (s !== 'on') { room = null; classes = classes.map(c => ({ ...c, link: '' })); } showNet(); showRoom(); showClasses(); showSoon(); } });
     MannayoNet.sit(tab === 'room');
     history.replaceState(null, '', '#p=' + code);
-    roomChat = []; classes = []; MannayoNet.join(code); if (tab === 'room') draw();
+    roomChat = []; classes = []; spoke = []; MannayoNet.join(code); if (tab === 'room') draw();
   }).catch(() => toast('친구 광장을 불러오지 못했어요. 다시 눌러 주세요.'));
 }
 const movePlaza = () => { const c = newCode(); joinPlaza(c).then(() => { if (window.MannayoNet?.code === c) friendsBox(); }); };   // show the link only once the plaza is ready
+let spoke = [];   // people who talked in the last 10 minutes, so someone who left can still be reported
+const friendName = id => room?.list.find(p => p.id === id)?.label || window.MannayoGame?.nameOf(id) || spoke.find(p => p.id === id)?.name;
+const unsent = () => toast('연결이 끊겨서 보내지 못했어요. 잠시 뒤 다시 눌러 주세요.');
 function friendsBox() {
-  const code = window.MannayoNet?.code;
+  const code = window.MannayoNet?.code, recent = spoke.filter(p => p.at > Date.now() - 600000);
   if (code) {
     const link = h('input', { readOnly: true, value: location.origin + location.pathname + '#p=' + code, 'aria-label': '초대 링크' });
     return open(h('h3', {}, '친구 광장'), h('p', { className: 'sub' }, '이 링크를 받은 사람만 들어올 수 있어요. 아는 성인 친구에게만 보내세요.'), link,
       h('div', { className: 'row' }, h('button', { className: 'main', onclick: () => { link.select(); navigator.clipboard?.writeText(link.value).then(() => toast('초대 링크를 복사했어요.'), () => {}); } }, '링크 복사'),
-        h('button', { onclick: () => { MannayoNet.quit(); classes = []; showSoon(); history.replaceState(null, '', location.pathname); close(); draw(); } }, '혼자 있기'), closeBtn()));
+        h('button', { onclick: () => { MannayoNet.quit(); classes = []; showSoon(); history.replaceState(null, '', location.pathname); close(); draw(); } }, '혼자 있기'), closeBtn()),
+      recent.length > 0 && h('p', { className: 'sub' }, '최근에 말한 사람이에요. 나간 뒤에도 10분 동안 신고하거나 차단할 수 있어요.'),
+      recent.length > 0 && h('div', { className: 'row' }, recent.map(p => h('button', { onclick: () => friendCard(p.id), 'aria-label': p.name + ', 신고와 차단' }, p.name))));
   }
   open(h('h3', {}, '친구와 같이하기'), h('p', {}, '나만의 광장을 만들고 링크로 친구를 초대하세요. 같은 광장에서 서로 보이고 말풍선으로 대화할 수 있어요.'),
     h('p', { className: 'sub' }, '친구에게는 닉네임, 공개한 동네, 캐릭터만 보여요.'),
@@ -189,12 +203,12 @@ function friendsBox() {
     } }, '광장 만들기'), closeBtn()));
 }
 function friendCard(id) {
-  const name = room?.list.find(p => p.id === id)?.label || window.MannayoGame?.nameOf(id);
+  const name = friendName(id);
   if (!name) return;
   const why = h('input', { maxLength: 200, placeholder: '무슨 일이 있었나요?', 'aria-label': '신고 이유' });
   open(h('h3', {}, name), h('p', { className: 'sub' }, '초대받아 들어온 실제 사람이에요.'), why,
-    h('div', { className: 'row' }, h('button', { onclick: () => { MannayoNet.report(id, why.value); close(); } }, '신고'),
-      h('button', { className: 'bad', onclick: () => { if (confirm(`${name}님을 차단할까요? 서로 보이지 않아요.`)) { MannayoNet.block(id); afterBlock(); } } }, '차단'), closeBtn()));
+    h('div', { className: 'row' }, h('button', { onclick: () => { if (MannayoNet.report(id, why.value)) close(); else unsent(); } }, '신고'),
+      h('button', { className: 'bad', onclick: () => { if (confirm(`${name}님을 차단할까요? 서로 보이지 않아요.`)) { if (!MannayoNet.block(id)) return unsent(); spoke = spoke.filter(p => p.id !== id); afterBlock(); } } }, '차단'), closeBtn()));
 }
 // Without accounts a blocked person can clear the browser and return on the same link, so offer a new one.
 function afterBlock() {
@@ -542,7 +556,7 @@ const mail = () => h('a', { href: 'mailto:sjo2001@naver.com' }, 'sjo2001@naver.c
 const privacy = () => h('details', { className: 'privacy' }, h('summary', {}, '내 정보는 어떻게 쓰이나요?'), h('ul', {},
   h('li', {}, '프로필, 꽃, 코인은 이 기기에만 저장돼요. 브라우저 기록을 지우면 사라져요.'),
   h('li', {}, '친구 광장에 들어가면 닉네임, 공개한 동네, 캐릭터가 서버를 거쳐 같은 광장 사람에게 보여요. 나이, 직업, 소개는 보내지 않아요.'),
-  h('li', {}, '대화는 저장하지 않아요. 단, 신고가 들어오면 신고 이유, 신고된 사람의 닉네임과 마지막 말 10개를 확인을 위해 서버에 보관해요.'),
+  h('li', {}, '대화는 저장하지 않아요. 나간 사람의 마지막 말 10개만 신고할 수 있게 10분 동안 기억해요. 신고가 들어오면 신고 이유, 신고된 사람의 닉네임과 마지막 말 10개를 확인을 위해 서버에 보관해요.'),
   h('li', {}, '강의를 열면 제목, 시간, 회의 링크, 닉네임이 서버에 저장되고 강의 하루 뒤에 지워져요.'),
   h('li', {}, '신고, 차단, 강의 신청을 구분하려고 이 기기의 번호를 알아볼 수 없게 바꿔 함께 저장해요.'),
   h('li', {}, '접속할 때 인터넷 주소(IP)를 접속 수 제한에 잠깐 쓰고, 만나요는 따로 저장하지 않아요.'),

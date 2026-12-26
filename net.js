@@ -26,7 +26,7 @@
       if (m.t === 'welcome') { retry = 0; G.leave(); G.place(m.x, m.y); lastX = m.x; lastY = m.y; if (seat) send({ t: 'sit', on: true }); N.status('on'); }
       else if (m.t === 'people') for (const p of m.list) { if (p.label || G.nameOf(p.id)) G.friend(p); N.count(); }
       else if (m.t === 'gone') { G.leave(m.id); N.count(); }
-      else if (m.t === 'say') { if (seat) N.heard(m.id, m.text); else G.hear(m.id, m.text); }
+      else if (m.t === 'say') { N.spoke?.(m.id); if (seat) N.heard(m.id, m.text); else G.hear(m.id, m.text); }
       else if (m.t === 'room') N.room(m);
       else if (m.t === 'classes') N.classes(m.list);
       else if (m.t === 'notice') N.notice(m.text);
@@ -64,7 +64,7 @@
     sit(on) { if (seat !== on) { seat = on; send({ t: 'sit', on }); } },
     start: () => send({ t: 'start' }),
     say: text => send({ t: 'say', text }),
-    block: id => send({ t: 'block', id }),
-    report: (id, reason) => send({ t: 'report', id, reason })
+    block: id => N.online && (send({ t: 'block', id }), true),   // false when it could not be sent
+    report: (id, reason) => N.online && (send({ t: 'report', id, reason }), true)
   };
 })();
