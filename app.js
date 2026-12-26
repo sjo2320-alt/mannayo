@@ -180,12 +180,20 @@ function showNet() {
   const n = window.MannayoGame?.debug.friends.size || 0;
   $('net').textContent = { on: `친구 광장, 근처에 ${n}명`, lost: '다시 연결하는 중', full: '광장이 가득 찼어요', off: '친구와 같이하기' }[netState];
 }
+// Half-typed text belongs to the plaza it was typed in, so it can never be sent to other people. Kept only until the page closes.
+const drafts = {}, roomInput = () => document.querySelector('#roomTalk input');
+function swapDrafts(from, to) {
+  if (from === to) return;
+  if (from) drafts[from] = [$('sayText').value, roomInput()?.value || ''];
+  const [say, talk] = drafts[to] || ['', ''];
+  $('sayText').value = say; if (roomInput()) roomInput().value = talk;
+}
 function joinPlaza(code) {
   return (window.MannayoNet ? Promise.resolve() : script('net.js')).then(() => {
     Object.assign(MannayoNet, { me: () => S.me, count: showNet, notice: toast, room: gotRoom, heard: roomHeard, spoke: id => { const name = friendName(id); if (name) spoke = [{ id, name, at: Date.now() }, ...spoke.filter(p => p.id !== id)].slice(0, 8); }, classes: l => { classes = l; showClasses(); showSoon(); }, status: s => { netState = s; if (s !== 'on') { room = null; classes = classes.map(c => ({ ...c, link: '' })); } showNet(); showRoom(); showClasses(); showSoon(); } });
     MannayoNet.sit(tab === 'room');
     history.replaceState(null, '', '#p=' + code);
-    room = null; roomChat = []; classes = []; spoke = []; MannayoNet.join(code); if (tab === 'room') draw();
+    room = null; roomChat = []; classes = []; spoke = []; swapDrafts(MannayoNet.code, code); MannayoNet.join(code); if (tab === 'room') draw();
   }).catch(() => toast('친구 광장을 불러오지 못했어요. 다시 눌러 주세요.'));
 }
 const movePlaza = () => { const c = newCode(); joinPlaza(c).then(() => { if (window.MannayoNet?.code === c) friendsBox(); }); };   // show the link only once the plaza is ready

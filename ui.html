@@ -104,6 +104,12 @@ const ME = { me: { name: '가나다라마바사아자차', age: 30, ageMode: 'de
   sue(); last().hear({ t: 'reported' }); const done = saw('신고가 접수됐어요'); last().close(); check('접수된 신고는 끊겨도 다시 하라고 하지 않는다', done && !saw(unsure)); ring(due()); last().up();
   sue(); last().close(); check('답을 받기 전에 끊긴 신고는 확인할 수 없다고 알린다', saw(unsure) && !saw('신고가 접수됐어요')); ring(due()); last().up();
   last().close(); check('같은 안내를 되풀이하지 않는다', (a.run('toast("")'), ring(due()), last().up(), last().close(), !saw(unsure))); ring(due()); last().up();
+  a.run("go('room')"); await wait(30); const mic = () => a.D.querySelector('#roomTalk input'), chats = () => win.socks.flatMap(s => s.sent).filter(m => m.t === 'say').length, before2 = chats();
+  say.value = '가 광장'; mic().value = '가 방'; await a.run("joinPlaza('uitestplaza2')"); last().up(); await wait(30);
+  check('다른 광장으로 옮기면 적던 글이 따라가지 않는다', [say.value, mic().value].filter(Boolean));
+  say.value = '나 광장'; mic().value = '나 방'; last().close(); ring(due()); last().up(); await wait(30); check('같은 광장에 다시 연결되면 적던 글이 남는다', say.value === '나 광장' && mic().value === '나 방');
+  await a.run("joinPlaza('uitestplaza1')"); last().up(); await wait(30); check('앞 광장으로 돌아오면 그곳에서 적던 글만 나온다', say.value === '가 광장' && mic().value === '가 방' || [say.value + '/' + mic().value]);
+  check('광장을 옮기는 동안 저절로 보낸 말이 없다', chats() === before2); say.value = ''; mic().value = '';
   last().close(); const pending = due(); a.run("go('work')"); check('다른 화면으로 가면 다시 시도하지 않는다', pending.off === true && !due());
   a.run("go('plaza')"); await wait(50); last().hear({ t: 'full' }); last().close(); check('가득 찬 광장은 알려 주고 되풀이해 두드리지 않는다', text('net') === '광장이 가득 찼어요' && !due());
   check('연결 시험 오류 없음', a.errors); files.push(...win.performance.getEntriesByType('resource').map(e => e.name)); a.f.remove();
