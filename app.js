@@ -75,8 +75,11 @@ const rel = id => S.follows[id] ||= {};
 const resident = id => RESIDENTS.find(r => r.id === id);
 
 let toastTimer;
-function toast(t) { $('toast').textContent = t; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').textContent = ''; }, 3200); }
-function open(...kids) { $('box').replaceChildren(...kids); if (!$('box').open) $('box').showModal(); $('box').scrollTop = 0; }
+const note = $('toast');
+// An open dialog covers the page, so the message moves inside it.
+function toast(t) { ($('box').open ? $('box') : document.body).append(note); note.textContent = t; clearTimeout(toastTimer); toastTimer = setTimeout(() => { note.textContent = ''; }, 3200); }
+$('box').addEventListener('close', () => document.body.append(note));
+function open(...kids) { $('box').replaceChildren(...kids, ...(note.parentNode === $('box') ? [note] : [])); if (!$('box').open) $('box').showModal(); $('box').scrollTop = 0; }
 const close = () => $('box').close();
 const closeBtn = (t = '닫기') => h('button', { type: 'button', className: 'plain', onclick: close }, t);
 const field = (name, input) => h('label', {}, name, input);
@@ -288,13 +291,13 @@ function profile(id) {
       h('button', { className: 'bad', onclick: () => { if (confirm(`${r.name}님을 차단할까요? 광장에서도 보이지 않아요.`)) { S.follows[id] = { blocked: true }; close(); update(); } } }, '차단'), closeBtn()));
   $('box').dataset.id = id;
 }
-function whisper(id) {
-  const r = resident(id), log = S.talks[id] ||= [], input = h('input', { maxLength: 200, 'aria-label': '귓속말', autocomplete: 'off' });
+function whisper(id, draft = '') {
+  const r = resident(id), log = S.talks[id] ||= [], input = h('input', { maxLength: 200, 'aria-label': '귓속말', autocomplete: 'off', value: draft });
   const list = h('div', { className: 'talk' }, log.length ? log.map(m => h('p', {}, h('b', {}, m.me ? '나 ' : r.name + ' '), m.text)) : h('p', { className: 'sub' }, '첫 귓속말을 보내 보세요.'));
   open(h('h3', {}, `${r.name}님과 귓속말`), list,
     h('form', { className: 'row', onsubmit: e => {
       e.preventDefault(); const t = input.value.trim(); if (!t || !canWhisper(rel(id))) return;
-      log.push({ me: true, text: t }, { text: '(가상 주민의 자동 답장) 고마워요! 광장에서 또 봐요.' }); save(); whisper(id);
+      (S.talks[id] ||= []).push({ me: true, text: t }, { text: '(가상 주민의 자동 답장) 고마워요! 광장에서 또 봐요.' }); whisper(id, save() || unsaved ? '' : input.value);
     } }, input, h('button', { className: 'main' }, '보내기')),
     h('div', { className: 'row' }, closeBtn()));
   $('box').dataset.id = ''; list.scrollTop = list.scrollHeight; input.focus();
@@ -334,7 +337,8 @@ function plan(d) {
     if (!(t > Date.now())) return toast('지금보다 뒤의 시간을 골라 주세요.');
     if (n > S.wallet) return toast('모의 잔액이 부족해요.');
     S.wallet -= n; Object.assign(d, { at: t, place: place.value.trim(), deposit: n, state: 'confirmed' });
-    close(); if (update()) toast('가상 주민이 조건에 동의했어요. 약속이 확정됐어요.');
+    const ok = update(); if (ok || unsaved) close();   // after a clash the form stays as typed
+    if (ok) toast('가상 주민이 조건에 동의했어요. 약속이 확정됐어요.');
   } }, h('h3', {}, '약속 정하기'), h('p', { className: 'sub' }, '사람이 많은 공개된 장소를 추천해요.'),
     field('날짜와 시간', at), h('br'), field('정확한 장소', place), h('br'), field('예약금 (모의 금액)', dep),
     h('p', { className: 'sub' }, h('br'), '약속 5시간 전까지 취소하면 전액 돌려받고, 그 뒤로 1시간마다 20%씩 줄어요.'),
@@ -494,7 +498,8 @@ function newMeetup() {
     e.preventDefault(); const t = new Date(at.value).getTime();
     if (!(t > Date.now())) return toast('지금보다 뒤의 시간을 골라 주세요.');
     S.meetups.push({ id: uid(), title: title.value.trim() || kind.value, kind: kind.value, at: t, place: place.value.trim(), max: Number(max.value), people: ['나'], host: '나' });
-    close(); if (update()) toast('모임을 만들었어요.');
+    const ok = update(); if (ok || unsaved) close();
+    if (ok) toast('모임을 만들었어요.');
   } }, h('h3', {}, '모임 만들기'), h('br'), field('제목', title), h('br'), field('종류', kind), h('br'), field('날짜와 시간', at), h('br'), field('장소', place), h('br'), field('정원', max),
     h('div', { className: 'row' }, h('button', { className: 'main' }, '만들기'), closeBtn('취소'))));
 }
