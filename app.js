@@ -220,7 +220,7 @@ function friendCard(id) {
   const name = friendName(id);
   if (!name) return;
   const why = h('input', { maxLength: 200, placeholder: '무슨 일이 있었나요?', 'aria-label': '신고 이유' });
-  open(h('h3', {}, name), h('p', { className: 'sub' }, '초대 링크로 들어온 실제 사람이에요. 이름만으로는 누구인지 확인할 수 없어요.'), why,
+  open(h('h3', {}, name), h('p', { className: 'sub' }, '초대 링크로 접속한 사용자예요. 이름만으로는 신원을 확인할 수 없어요.'), why,
     h('div', { className: 'row' }, h('button', { onclick: () => { if (MannayoNet.report(id, why.value)) close(); else unsent(why.value); } }, '신고'),
       h('button', { className: 'bad', onclick: () => { if (confirm(`${name}님을 차단할까요? 서로 보이지 않아요.`)) { if (!MannayoNet.block(id)) return unsent(); spoke = spoke.filter(p => p.id !== id); afterBlock(); } } }, '차단'), closeBtn()));
 }

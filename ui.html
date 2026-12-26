@@ -10,6 +10,7 @@ async function until(f) { for (let i = 0; i < 40; i++) { if (f()) return true; a
 function fence() {
   const data = new Map(parent.seed), socks = window.socks = [], stop = n => () => { parent.leaks.push(n); throw new Error(n); };
   const store = { getItem: k => data.has(k) ? data.get(k) : null, setItem: (k, v) => { data.set(k, String(v)); }, removeItem: k => { data.delete(k); } };
+  window.stored = () => [...data.values()].join();
   Object.defineProperty(window, 'localStorage', { value: store }); Object.defineProperty(document, 'hidden', { value: false });
   window.WebSocket = class { constructor() { this.readyState = 0; this.sent = []; socks.push(this); } send(m) { this.sent.push(JSON.parse(m)); } close() { if (this.readyState === 3) return; this.readyState = 3; this.onclose?.(); }
     up() { this.readyState = 1; this.onopen(); this.hear({ t: 'welcome', x: 752, y: 656 }); } hear(m) { this.onmessage?.({ data: JSON.stringify(m) }); } };
@@ -109,6 +110,19 @@ const ME = { me: { name: '가나다라마바사아자차', age: 30, ageMode: 'de
   check('다른 광장으로 옮기면 적던 글이 따라가지 않는다', [say.value, mic().value].filter(Boolean));
   say.value = '나 광장'; mic().value = '나 방'; last().close(); ring(due()); last().up(); await wait(30); check('같은 광장에 다시 연결되면 적던 글이 남는다', say.value === '나 광장' && mic().value === '나 방');
   await a.run("joinPlaza('uitestplaza1')"); last().up(); await wait(30); check('앞 광장으로 돌아오면 그곳에서 적던 글만 나온다', say.value === '가 광장' && mic().value === '가 방' || [say.value + '/' + mic().value]);
+  // Fast A -> B -> A, with a report still waiting for its answer and late messages from the old lines.
+  last().hear({ t: 'room', phase: 'idle', left: 0, host: true, stuck: false, list: [{ id: 0, me: true, label: '나', look: ME.me.look }, { id: 1, label: '가 친구', look: ME.me.look }] });
+  last().hear({ t: 'say', id: 1, text: '가 비밀' }); last().hear({ t: 'classes', list: [{ id: 'c', title: '가 강의', name: '가', at: Date.now() + 6e5, count: 1, joined: true, link: 'https://a.test/' }] });
+  sue(); const lineA = last(); a.run("friendCard(1)"); win.history.replaceState(null, '', '#p=uitestplaza2'); win.dispatchEvent(new win.Event('hashchange')); await wait(30); const lineB = last();
+  const shows = () => ['page', 'soon', 'toast', 'hud', ...(a.box.open ? ['box'] : [])].map(id => a.D.getElementById(id)?.textContent).join() + [...a.D.querySelectorAll('input')].map(i => i.value).join(), stale = [];
+  if (a.box.open) stale.push('앞 광장 사람의 신고 창'); if (a.run('friendName(1)')) stale.push('앞 광장 사람 이름'); if (lineA.readyState !== 3) stale.push('앞 연결');
+  lineA.hear({ t: 'reported' }); lineA.hear({ t: 'say', id: 1, text: '늦은 말' }); lineA.hear({ t: 'notice', text: '늦은 알림' }); lineB.up(); a.run('showSoon()');
+  if (/가 비밀|가 친구|가 강의|가 광장|가 방|늦은|신고가 접수/.test(shows())) stale.push(shows().match(/가 비밀|가 친구|가 강의|가 광장|가 방|늦은 .|신고가 접수/)[0]);
+  a.run('toast("")'); lineB.close(); if (saw(unsure)) stale.push('앞 광장 신고 안내'); ring(due()); last().up();
+  const back = [a.run("joinPlaza('uitestplaza1')"), a.run("joinPlaza('uitestplaza2')"), a.run("joinPlaza('uitestplaza1')")]; await Promise.all(back); last().up(); await wait(30);
+  if (win.socks.filter(s => s.readyState !== 3).length !== 1) stale.push('연결이 여러 개'); if (last().sent[0].code !== 'uitestplaza1') stale.push('다른 광장에 연결'); if (say.value !== '가 광장' || mic().value !== '가 방') stale.push('초안 섞임 ' + say.value + '/' + mic().value);
+  check('가, 나, 가로 빨리 옮겨도 말, 사람, 강의, 신고, 알림이 섞이지 않는다', stale);
+  check('적던 글은 저장하지 않는다', !win.stored().includes('가 광장') && !win.stored().includes('나 방'));
   check('광장을 옮기는 동안 저절로 보낸 말이 없다', chats() === before2); say.value = ''; mic().value = '';
   last().close(); const pending = due(); a.run("go('work')"); check('다른 화면으로 가면 다시 시도하지 않는다', pending.off === true && !due());
   a.run("go('plaza')"); await wait(50); last().hear({ t: 'full' }); last().close(); check('가득 찬 광장은 알려 주고 되풀이해 두드리지 않는다', text('net') === '광장이 가득 찼어요' && !due());

@@ -59,7 +59,7 @@
     me: null, status: null, room: null, heard: null, classes: null, act: send, count: null, notice: null,
     get online() { return ws?.readyState === 1; },
     get code() { return code; },
-    join(c) { if (ws) { const old = ws; ws = null; old.onclose = null; old.close(); G.leave(); } code = c; wanted = true; retry = 0; connect(); },
+    join(c) { if (ws) { const old = ws; ws = null; old.onclose = null; old.close(); G.leave(); } code = c; wanted = true; retry = 0; reporting = false; connect(); },
     pause() { wanted = false; clearTimeout(timer); ws?.close(); },
     resume() { if (code) { wanted = true; connect(); } },
     quit() { code = ''; N.pause(); },
