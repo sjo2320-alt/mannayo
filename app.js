@@ -50,19 +50,36 @@ function blend(a, b) {
   if (Array.isArray(a) && Array.isArray(b)) { a.splice(0, a.length, ...b.map(x => { const y = x?.id && a.find(z => z?.id === x.id); return y ? adopt(y, x) : x; })); return a; }
   return a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b) ? adopt(a, b) : b;
 }
+// Three-way merge, used only while this tab holds changes it could not store yet.
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function merge(base, mine, theirs, key) {
+  if (same(mine, base)) return theirs;
+  if (same(theirs, base)) return mine;
+  if (['coins', 'wallet', 'kills'].includes(key) && typeof base === 'number') return theirs + mine - base;
+  if (Array.isArray(mine) && Array.isArray(theirs)) {
+    const old = base || [], find = (l, x) => l.find(y => y.id === x.id);
+    if (![...mine, ...theirs].some(x => x?.id)) return [...theirs, ...mine.slice(old.length).filter(x => typeof x !== 'string' || !theirs.includes(x))];
+    return [...mine.filter(x => !find(old, x) && !find(theirs, x)), ...theirs.filter(x => find(mine, x) || !find(old, x)).map(x => find(mine, x) ? merge(find(old, x), find(mine, x), x) : x)];
+  }
+  if (mine && theirs && typeof mine === 'object' && typeof theirs === 'object') return Object.fromEntries([...new Set([...Object.keys(theirs), ...Object.keys(mine)])].map(k => [k, merge(base?.[k], mine[k], theirs[k], k)]));
+  return mine;
+}
 // True when another tab had stored something newer, which this tab now shows.
 function sync() {
   let raw; try { raw = localStorage.getItem(KEY); } catch { return false; }
   if (raw === seen) return false;
   if (raw === null || !tab) { location.reload(); return true; }
-  try { adopt(S, { ...fresh(), ...JSON.parse(raw) }); } catch { return false; }
-  seen = raw; warn(false); draw(); hud(); showSoon();
+  try {
+    const next = { ...fresh(), ...JSON.parse(raw) };
+    adopt(S, unsaved ? JSON.parse(JSON.stringify(merge(JSON.parse(seen) || {}, S, next))) : next);
+  } catch { return false; }
+  seen = raw; draw(); hud(); showSoon();
   return true;
 }
 function warn(on) { unsaved = on; $('unsaved').hidden = !on; }
 // False when nothing was stored. Callers must not report success then.
 function save() {
-  if (sync()) { toast('다른 창에서 바뀐 기록을 불러왔어요. 방금 한 일을 다시 해 주세요.'); return false; }
+  if (sync() && !unsaved) { toast('다른 창에서 바뀐 기록을 불러왔어요. 방금 한 일을 다시 해 주세요.'); return false; }
   const raw = JSON.stringify(S);
   try { localStorage.setItem(KEY, raw); } catch { warn(true); toast(''); return false; }
   seen = raw; warn(false); return true;
