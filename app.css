@@ -14,6 +14,7 @@ button.bad { color: var(--bad); border-color: var(--bad); }
 input:not([type=checkbox]), select, textarea { width: 100%; padding: 8px 11px; border: 2px solid var(--line); border-radius: 8px; background: #fff; }
 label { display: block; font-size: 14px; font-weight: 700; }
 label > * { font-weight: 400; margin-top: 3px; }
+input, select, textarea { font-size: 16px; }   /* iPhones zoom the page when a smaller field is tapped */
 
 #nav { width: 190px; flex: none; background: var(--teal); color: #fff; padding: 18px 12px; display: flex; flex-direction: column; gap: 4px; }
 #nav strong { font-size: 24px; padding: 0 10px 14px; color: var(--sun); }
