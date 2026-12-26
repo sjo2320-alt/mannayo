@@ -232,8 +232,8 @@ function showClasses() {
   $('classes').replaceChildren(...(classes.length ? [...classes].sort((a, b) => a.at - b.at).map(c => h('li', {},
     h('div', {}, h('h3', {}, c.title), h('span', { className: 'sub' }, `${when(c.at)}, ${c.name}, 신청 ${c.count}명`)),
     /^https:\/\//.test(c.link || '') && h('a', { className: 'btn', href: c.link, target: '_blank', rel: 'noopener noreferrer' }, '강의 들어가기'),
-    c.mine ? h('button', { className: 'bad', onclick: () => { if (confirm('이 강의를 취소할까요?')) MannayoNet.act({ t: 'class-del', id: c.id }); } }, '강의 취소')
-      : h('button', { onclick: () => MannayoNet.act({ t: 'class-join', id: c.id, on: !c.joined }) }, c.joined ? '신청 취소' : '신청하기')))
+    c.mine ? h('button', { className: 'bad', onclick: () => { if (confirm('이 강의를 취소할까요?') && !MannayoNet.act({ t: 'class-del', id: c.id })) unsent(); } }, '강의 취소')
+      : h('button', { onclick: () => { if (!MannayoNet.act({ t: 'class-join', id: c.id, on: !c.joined })) unsent(); } }, c.joined ? '신청 취소' : '신청하기')))
     : [h('li', { className: 'sub' }, '아직 열린 강의가 없어요.')]));
 }
 // One reminder per class, from 10 minutes before to 10 minutes after the start. Never during focus.
@@ -255,7 +255,7 @@ setInterval(showSoon, 5000);
 function newClass() {
   const title = h('input', { required: true, maxLength: 40, placeholder: '예: 포토샵 기초' }), link = h('input', { type: 'url', required: true, maxLength: 300, pattern: 'https://.+', placeholder: 'https://' });
   const at = h('input', { type: 'datetime-local', required: true, value: localInput(Date.now() + 24 * HOUR), min: localInput(Date.now()) });
-  open(h('form', { onsubmit: e => { e.preventDefault(); MannayoNet.act({ t: 'class-add', title: title.value, at: new Date(at.value).getTime(), link: link.value }); close(); } },
+  open(h('form', { onsubmit: e => { e.preventDefault(); if (MannayoNet.act({ t: 'class-add', title: title.value, at: new Date(at.value).getTime(), link: link.value })) close(); else unsent(); } },
     h('h3', {}, '강의 열기'), h('p', { className: 'sub' }, '초대받은 친구에게 제목과 시간이 보여요. 회의 링크는 신청한 사람에게만 보여요.'),
     field('제목', title), h('br'), field('시간', at), h('br'), field('회의 링크', link),
     h('p', { className: 'sub' }, '강의 정보와 닉네임은 서버에 저장되고 강의 하루 뒤에 지워져요.'),
@@ -301,6 +301,7 @@ $('sayForm').onsubmit = e => {
   e.preventDefault();
   const t = $('sayText').value.trim();
   if (!t || !window.MannayoGame) return;
+  if (window.MannayoNet?.code && !MannayoNet.online) return unsent();   // keep the text until friends can hear it
   window.MannayoNet?.say(t);
   if (!MannayoGame.say(t) && !window.MannayoNet?.online) toast('가까이에 듣는 사람이 없어요.');
   $('sayText').value = ''; $('sayText').blur();

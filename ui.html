@@ -1,13 +1,28 @@
 <!doctype html><html lang="ko"><meta charset="utf-8"><title>화면 시험</title><pre id="out">실행 중</pre>
 <script>
-// Opens the real app in small frames with throwaway data and checks the first visit, names, focus and fit. Your own saved data is put back.
-const KEY = 'mannayo.v1', kept = localStorage.getItem(KEY), out = [], check = (n, bad) => out.push((bad === true || bad?.length === 0 ? '통과  ' : '실패  ') + n + (Array.isArray(bad) && bad.length ? ' → ' + [...new Set(bad)].slice(0, 5).join(', ') : ''));
+// Opens the real app in small frames and checks the first visit, names, focus, fit and a broken connection.
+// Runs only on this computer. Each frame gets pretend storage and a pretend connection, so real data and the network are never touched.
+if (!['localhost', '127.0.0.1'].includes(location.hostname)) { document.getElementById('out').textContent = '이 시험은 내 컴퓨터에서만 돌아가요.'; throw new Error('local only'); }
+const KEY = 'mannayo.v1', real = () => JSON.stringify(Object.entries(localStorage).sort()), before = real(), leaks = [], files = [], out = [], check = (n, bad) => out.push((bad === true || bad?.length === 0 ? '통과  ' : '실패  ') + n + (Array.isArray(bad) && bad.length ? ' → ' + [...new Set(bad)].slice(0, 5).join(', ') : ''));
 const wait = ms => new Promise(r => setTimeout(r, ms));
 async function until(f) { for (let i = 0; i < 40; i++) { if (f()) return true; await wait(50); } return false; }
+// Runs inside the frame before the app does.
+function fence() {
+  const data = new Map(parent.seed), socks = window.socks = [], stop = n => () => { parent.leaks.push(n); throw new Error(n); };
+  const store = { getItem: k => data.has(k) ? data.get(k) : null, setItem: (k, v) => { data.set(k, String(v)); }, removeItem: k => { data.delete(k); } };
+  Object.defineProperty(window, 'localStorage', { value: store }); Object.defineProperty(document, 'hidden', { value: false });
+  window.WebSocket = class { constructor() { this.readyState = 0; this.sent = []; socks.push(this); } send(m) { this.sent.push(JSON.parse(m)); } close() { if (this.readyState === 3) return; this.readyState = 3; this.onclose?.(); }
+    up() { this.readyState = 1; this.onopen(); this.hear({ t: 'welcome', x: 752, y: 656 }); } hear(m) { this.onmessage?.({ data: JSON.stringify(m) }); } };
+  for (const n of ['fetch', 'XMLHttpRequest', 'EventSource', 'open']) window[n] = stop(n);
+  navigator.sendBeacon = stop('sendBeacon');
+  addEventListener('securitypolicyviolation', e => parent.leaks.push(e.blockedURI));
+}
+let seed = [], page;
 async function app(w, h, data) {
-  if (data) localStorage.setItem(KEY, JSON.stringify(data)); else localStorage.removeItem(KEY);
-  const f = Object.assign(document.createElement('iframe'), { src: 'index.html', style: `width:${w}px;height:${h}px;border:0` });
-  await new Promise(r => { f.onload = r; document.body.append(f); });
+  seed = data ? [[KEY, JSON.stringify(data)]] : []; window.seed = seed; window.leaks = leaks;
+  page ||= await fetch('index.html').then(r => r.text());
+  const f = Object.assign(document.createElement('iframe'), { style: `width:${w}px;height:${h}px;border:0` }); document.body.append(f);
+  await new Promise(r => { f.onload = r; const d = f.contentDocument; d.open(); d.write(page.replace('<head>', `<head><meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; img-src 'self' data: blob:"><script>(${fence})()<\/script>`)); d.close(); });
   const win = f.contentWindow, D = f.contentDocument, box = D.getElementById('box'), errors = [];
   win.addEventListener('error', e => errors.push(e.message)); win.confirm = () => false; await wait(700);
   return { f, win, D, box, errors, run: s => win.eval(s), all: s => [...(box.open ? box : D).querySelectorAll(s)].filter(e => e.getClientRects().length) };
@@ -47,9 +62,37 @@ const ME = { me: { name: '가나다라마바사아자차', age: 30, ageMode: 'de
     check(`${w}px: 창 11개에서 초점이 닿는 것은 모두 보인다`, fit); check(`${w}px: 창마다 제목이 있다`, heads);
     check(`${w}px: 탭 순서를 억지로 바꾼 곳이 없다`, [...a.D.querySelectorAll('[tabindex]')].filter(e => e.tabIndex > 0).map(e => e.id)); check(`${w}px: 오류 없음`, a.errors); a.f.remove();
   }
+  a = await app(360, 640, ME); const { win } = a, clocks = [], text = id => a.D.getElementById(id).textContent, last = () => win.socks.at(-1), lost = '연결이 끊겨서';
+  await until(() => win.MannayoGame); await a.run("joinPlaza('uitestplaza1')");
+  win.setTimeout = (f, ms) => clocks.push({ f, ms }); win.clearTimeout = n => { if (clocks[n - 1]) clocks[n - 1].off = true; };
+  const due = ms => clocks.findLast(c => !c.off && !c.done && (ms ? c.ms === ms : c.f.name === 'connect')), ring = c => { c.done = true; c.f(); }, delays = [];
+  for (let i = 0; i < 7; i++) { last().close(); const c = due(); delays.push(c.ms); ring(c); }
+  check('연결이 안 되면 1, 2, 4, 8, 15초로 늦춰 가며 다시 시도한다', delays.join() === '1000,2000,4000,8000,15000,15000,15000' && win.socks.length === 8 || [delays.join()]);
+  check('끊긴 동안 다시 연결하는 중이라고 보인다', text('net') === '다시 연결하는 중');
+  a.run("friendCard(1)"); check('나간 사람은 신고 창이 뜨지 않는다', !a.box.open);
+  a.run("spoke = [{ id: 1, name: '시험', at: Date.now() }]; friendCard(1)"); a.box.querySelector('input').value = '이유'; [...a.box.querySelectorAll('button')].find(b => b.textContent === '신고').click();
+  check('끊긴 동안 신고하면 알려 주고 적은 글이 남는다', a.box.open && a.box.querySelector('input').value === '이유' && a.D.body.textContent.includes(lost)); a.box.close();
+  a.run('toast("")'); a.run('newClass()'); const [ct, , cl] = a.box.querySelectorAll('input'); ct.value = '기초'; cl.value = 'https://a.test/'; a.box.querySelector('form').requestSubmit();
+  check('끊긴 동안 강의를 열면 알려 주고 적은 글이 남는다', a.box.open && ct.value === '기초' && a.D.body.textContent.includes(lost)); a.box.close();
+  a.run('toast("")'); const say = a.D.getElementById('sayText'); say.value = '안녕'; a.D.getElementById('sayForm').requestSubmit();
+  check('끊긴 동안 한 말은 사라지지 않는다', say.value === '안녕' && a.D.body.textContent.includes(lost));
+  last().up(); check('느리게라도 연결되면 인사를 한 번만 보낸다', last().sent.filter(m => m.t === 'hello').length === 1 && text('net').startsWith('친구 광장'));
+  a.D.getElementById('sayForm').requestSubmit(); check('다시 연결되면 남은 말을 보낼 수 있다', last().sent.some(m => m.t === 'say' && m.text === '안녕') && !say.value);
+  last().close(); check('연결됐다가 끊기면 다시 1초부터 시작한다', due()?.ms === 1000); ring(due()); last().up();
+  await wait(20); let n = win.socks.length, old = last(); win.dispatchEvent(new win.Event('online')); ring(due(4000)); ring(due());
+  check('대답 없는 연결은 4초 뒤 끊고 새로 잇는다', old.readyState === 3 && old.sent.at(-1).t === 'ping' && win.socks.length === n + 1); last().up();
+  await wait(20); n = win.socks.length; win.dispatchEvent(new win.Event('online')); last().hear({ t: 'pong' }); ring(due(4000)); check('대답한 연결은 그대로 둔다', win.socks.length === n);
+  last().close(); const pending = due(); a.run("go('work')"); check('다른 화면으로 가면 다시 시도하지 않는다', pending.off === true && !due());
+  a.run("go('plaza')"); await wait(50); last().hear({ t: 'full' }); last().close(); check('가득 찬 광장은 알려 주고 되풀이해 두드리지 않는다', text('net') === '광장이 가득 찼어요' && !due());
+  check('연결 시험 오류 없음', a.errors); files.push(...win.performance.getEntriesByType('resource').map(e => e.name)); a.f.remove();
+  a = await app(360, 640, ME); const odd = [], blank = [];
+  a.run('S.dates = []; S.meetups && (S.meetups = []); S.tasks && (S.tasks = [])');
+  for (const t of ['work', 'meetup', 'date', 'mine', 'room']) { a.run(`go('${t}')`); await wait(30); const s = a.D.getElementById('page').textContent; if (/undefined|null|NaN|\[object|Invalid/.test(s)) odd.push(t); if (s.trim().length < 20) blank.push(t); if ({ date: '아직 약속이 없어요', room: '작업실 만들기' }[t] && !s.includes({ date: '아직 약속이 없어요', room: '작업실 만들기' }[t])) blank.push(t + ' 안내'); }
+  check('자료가 없어도 이상한 글자가 나오지 않는다', odd); check('자료가 없으면 빈 화면 대신 안내가 나온다', blank); a.f.remove();
+  check('시험이 인터넷을 쓰지 않았다', leaks); check('우리 파일만 불러왔다', files.filter(u => !u.startsWith(location.origin + '/')).concat(files.length ? [] : ['기록 없음']));
+  check('내 저장 자료는 그대로다', real() === before);
 })().catch(e => out.push('실패  시험이 멈춤 → ' + e.message)).finally(() => {
   document.querySelectorAll('iframe').forEach(f => f.remove());
-  if (kept === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, kept);
   document.getElementById('out').textContent = `${out.length}개 중 ${out.filter(x => x.startsWith('통과')).length}개 통과\n` + out.join('\n'); window.uiDone = true;
 });
 </script></html>

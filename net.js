@@ -54,7 +54,7 @@
   document.addEventListener('visibilitychange', wake);
   addEventListener('online', wake);
   const N = window.MannayoNet = {
-    me: null, status: null, room: null, heard: null, classes: null, act: send, count: null, notice: null,
+    me: null, status: null, room: null, heard: null, classes: null, act: m => N.online && (send(m), true), count: null, notice: null,
     get online() { return ws?.readyState === 1; },
     get code() { return code; },
     join(c) { if (ws) { const old = ws; ws = null; old.onclose = null; old.close(); G.leave(); } code = c; wanted = true; retry = 0; connect(); },
