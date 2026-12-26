@@ -159,12 +159,17 @@ function connect(ws, ip) {
       if (!p) return send(me, { t: 'notice', text: '나간 지 오래된 사람이라 처리하지 못했어요. 문의 메일로 알려 주세요.' });
       if (p === me) return;
       if (m.t === 'report') {
-        if (now - me.reported < 5000) return;
+        if (now - me.reported < 5000) return send(me, { t: 'notice', text: '방금 신고를 보냈어요. 또 보내려면 5초 뒤에 다시 눌러 주세요.' });
         const sent = (reports.get(ip) || 0) + 1;
         if (sent > 100) return send(me, { t: 'notice', text: '오늘 보낼 수 있는 신고를 다 썼어요. 문의 메일로 알려 주세요.' });
         reports.set(ip, sent); me.reported = now;
         const line = { at: new Date(now).toISOString(), plaza: createHash('sha256').update(code).digest('hex').slice(0, 12), by: me.key, who: p.key, name: p.label, reason: clean(m.reason, 200), lastLines: p.lines };
-        fs.appendFile(path.join(DATA, 'reports.jsonl'), JSON.stringify(line) + '\n', e => e ? console.error('report not saved', e.message) : (console.log('report saved'), send(me, { t: 'reported' })));
+        fs.appendFile(path.join(DATA, 'reports.jsonl'), JSON.stringify(line) + '\n', e => {
+          if (!e) { console.log('report saved'); return send(me, { t: 'reported' }); }
+          console.error('report not saved', e.code);
+          me.reported = 0; reports.set(ip, Math.max(0, (reports.get(ip) || 0) - 1));   // so they can try again at once
+          send(me, { t: 'notice', text: '신고를 저장하지 못했어요. 다시 보내 주세요. 계속 안 되면 문의 메일로 알려 주세요.' });
+        });
       } else if (me.blocks.size < 200) {
         me.blocks.add(p.key);
         send(me, { t: 'blocked', key: p.key }); send(me, { t: 'gone', id: p.id }); if (here) send(p, { t: 'gone', id: me.id });

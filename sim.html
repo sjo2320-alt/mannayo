@@ -13,7 +13,7 @@ sim.server.listen = () => {};
 window.process = { env: { FOCUS_MS: 1500, REST_MS: 1500 } };
 const map = {
   'node:http': 'export default { createServer: () => window.sim.server };',
-  'node:fs': 'export default { mkdirSync() {}, readFileSync() { throw Object.assign(new Error("none"), { code: "ENOENT" }); }, writeFileSync: (p, t) => { if (window.sim.failWrite) throw new Error("test write failure"); window.sim.books = JSON.parse(t); }, renameSync() {}, readFile() {}, appendFile: (p, t, cb) => { window.sim.files.push(JSON.parse(t)); cb(); } };',
+  'node:fs': 'export default { mkdirSync() {}, readFileSync() { throw Object.assign(new Error("none"), { code: "ENOENT" }); }, writeFileSync: (p, t) => { if (window.sim.failWrite) throw new Error("test write failure"); window.sim.books = JSON.parse(t); }, renameSync() {}, readFile() {}, appendFile: (p, t, cb) => { if (window.sim.failWrite) return cb(Object.assign(new Error("test write failure"), { code: "ENOSPC" })); window.sim.files.push(JSON.parse(t)); cb(); } };',
   'node:path': 'export default { resolve: x => x, join: (...a) => a.join("/") };',
   'node:crypto': 'export const createHash = () => { let s = ""; return { update(x) { s += x; return this; }, digest() { let a = 7, b = 11; for (const c of s) { a = Math.imul(a ^ c.charCodeAt(0), 16777619) >>> 0; b = Math.imul(b + c.charCodeAt(0), 2654435761) >>> 0; } return (a.toString(16) + b.toString(16)).padEnd(64, "0"); } }; };',
   'ws': 'export class WebSocketServer extends window.sim.Emitter { constructor() { super(); this.clients = new Set(); } handleUpgrade(r, s, h, cb) { this.clients.add(s); cb(s); } };'
@@ -60,6 +60,17 @@ b.got.length = 0; a.tell({ t: 'move', x: at.x + (free(at.x + 3, at.y) ? 3 : -3),
 check('정상 이동은 전달된다', b.last('people')?.list.some(p => p.id === a.id));
 b.tell({ t: 'report', id: a.id, reason: '시험' });
 check('신고가 저장된다', sim.files.at(-1)?.reason === '시험' && sim.files.at(-1).lastLines.includes('안녕') && !!b.last('reported'));
+{
+  const n = sim.files.length, all = JSON.stringify([a.got, c.got]); b.got.length = 0;
+  b.tell({ t: 'report', id: a.id, reason: '두 번 누름' });
+  check('연달아 누른 신고는 한 번만 저장되고 알려 준다', sim.files.length === n && !b.last('reported') && !!b.last('notice'));
+  check('신고한 사실과 이유는 다른 사람에게 가지 않는다', !/report|시험/.test(all));
+  const r = await join('R'); sim.failWrite = true; r.tell({ t: 'report', id: a.id, reason: '실패' }); sim.failWrite = false;
+  check('신고 저장에 실패하면 알리고 성공이라고 하지 않는다', sim.files.length === n && !r.last('reported') && !!r.last('notice'));
+  r.tell({ t: 'report', id: a.id, reason: '다시' });
+  check('저장에 실패한 신고는 바로 다시 보낼 수 있다', sim.files.length === n + 1 && !!r.last('reported'));
+  check('신고 기록에 비밀번호와 초대 번호가 없다', !/secret|plazaplaza1/.test(JSON.stringify(sim.files))); r.close();
+}
 b.tell({ t: 'block', id: a.id });
 check('차단하면 바로 서로 사라진다', a.last('gone')?.id === b.id && b.last('gone')?.id === a.id);
 const key = b.last('blocked')?.key; b.close(); a.got.length = 0;
