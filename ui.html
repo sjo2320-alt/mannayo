@@ -47,6 +47,7 @@ const ME = { me: { name: '가나다라마바사아자차', age: 30, ageMode: 'de
   check('뒤로 가기로 창이 닫혀도 다시 열리고 적은 글이 남는다', await until(() => a.box.open) && name.value === '시험');
   name.value = '   '; age.value = 25; age.focus(); form.requestSubmit();
   check('빈 닉네임이면 알려 주고 그 칸으로 간다', a.box.open && a.D.activeElement === name && a.box.innerText.includes('닉네임을 적어 주세요') && !a.run('S.me'));
+  name.value = '\u3164\u200b'; age.value = 25; form.requestSubmit(); check('보이지 않는 글자만 있는 닉네임은 받지 않는다', a.box.open && !a.run('S.me'));
   name.value = '시험'; age.value = 18; const young = form.checkValidity(); age.value = 25; check('19세부터 들어올 수 있다', !young && form.checkValidity());
   form.requestSubmit(); check('들어가면 무엇부터 할지 고르는 창이 나온다', await until(() => a.box.querySelector('.welcome')) && a.box.open);
   a.box.close(); await wait(200); check('들어온 뒤에는 창을 닫을 수 있다', !a.box.open); check('첫 방문 오류 없음', a.errors); a.f.remove();

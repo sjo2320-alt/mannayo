@@ -10,7 +10,7 @@ class Sock extends Emitter {
 }
 const sim = window.sim = { server: new Emitter(), files: [], Emitter, Sock };
 sim.server.listen = () => {};
-window.process = { env: { FOCUS_MS: 1500, REST_MS: 1500 } };
+window.process = { env: { FOCUS_MS: 1500, REST_MS: 1500, REPORTS_A_DAY: 600 } };
 const map = {
   'node:http': 'export default { createServer: () => window.sim.server };',
   'node:fs': 'export default { mkdirSync() {}, readFileSync() { throw Object.assign(new Error("none"), { code: "ENOENT" }); }, writeFileSync: (p, t) => { if (window.sim.failWrite) throw new Error("test write failure"); window.sim.books = JSON.parse(t); }, renameSync() {}, readFile() {}, appendFile: (p, t, cb) => { if (window.sim.failWrite) return cb(Object.assign(new Error("test write failure"), { code: "ENOSPC" })); window.sim.files.push(JSON.parse(t)); cb(); } };',
@@ -47,6 +47,15 @@ check('다른 광장 사람은 안 보인다', !sees(a, c) && !sees(c, a));
 a.tell({ t: 'say', text: '안녕', id: b.id });
 check('말풍선이 전달되고 발신자는 A', b.last('say')?.text === '안녕' && b.last('say').id === a.id);
 check('다른 광장에는 말이 안 간다', !c.last('say'));
+{
+  const odd = [], coder = '👩\u200d💻 하나';
+  for (const [n, want] of [['\u3164\u3164', '이름 없음'], ['\u200b \u200d', '이름 없음'], ['김\u200b철수', '김철수'], ['\u202e가나', '가나'], [coder, coder]]) {
+    const eye = await join('E', 'nameplaza01'), s = await join('N', 'nameplaza01', { name: n });
+    if (eye.got.flatMap(m => m.list || []).find(p => p.id === s.id)?.label !== want) odd.push(n); s.close(); eye.close();
+  }
+  check('보이지 않는 글자로 빈 이름이나 남의 이름을 흉내 낼 수 없다', !odd.length);
+  const n = b.got.length; await wait(750); a.tell({ t: 'say', text: '\u3164\u200b' }); check('보이지 않는 말은 전달하지 않는다', !b.got.slice(n).some(m => m.t === 'say'));
+}
 a.tell({ t: 'ping' }); check('살아 있는지 물으면 답한다', !!a.last('pong'));
 const at = a.last('welcome');
 a.tell({ t: 'move', x: at.x + 2000, y: at.y, dir: 0 });
@@ -150,6 +159,9 @@ check('혼자 새로고침해도 타이머가 유지된다', g3.last('room').pha
 const k = await join('K', 'focusroom11'); k.tell({ t: 'sit', on: true }); k.tell({ t: 'block', id: g3.id });
 check('작업실에서도 차단하면 서로 안 보인다', k.last('room').list.length === 1 && g3.last('room').list.length === 1);
 check('방장을 차단한 사람에게 새 작업실을 안내한다', k.last('room').stuck === true && g3.last('room').stuck === false);
+const v1 = await join('V', 'reportplaza'); let v;
+for (let i = 0; i < 600; i++) { v = connect('https://a.test', 'many' + (i >> 6)); v.tell({ t: 'hello', code: 'reportplaza', secret: 'many-secret-xxxxxxxxx', name: 'many', area: '', look: {}, blocks: [] }); v.tell({ t: 'report', id: v1.id, reason: 'many' }); v.close(); }
+check('여러 주소에서 몰려와도 하루 신고는 정한 수까지만 저장된다', sim.files.length === 600 && !!v.last('notice') && !v.last('reported'));
 document.getElementById('out').textContent = `${out.length}개 중 ${out.filter(x => x.startsWith('통과')).length}개 통과\n` + out.join('\n');
 window.simDone = true;
 </script>
