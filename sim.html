@@ -108,6 +108,19 @@ try { rude.tell({ t: 'say', text: odd }); } catch { crashed = true; }
 check('이상한 메시지는 보낸 사람만 끊는다', !crashed && rude.readyState === 3 && q1.readyState === 1);
 const flood = await join('Flood', 'classroom11'); for (let i = 0; i < 300; i++) flood.tell({ t: 'move', x: 1, y: 1 });
 check('메시지를 쏟아 내면 끊는다', flood.readyState === 3 && q1.readyState === 1);
+{ // tapping a friend: only the last one tapped opens, and nobody who left
+  const opened = [], look = { hair: '#000000', top: '#111111', hat: '' }, cv = Object.assign(document.createElement('canvas'), { style: 'position:fixed;left:-9999px;width:800px;height:700px' });
+  document.body.append(cv); await new Promise((r, x) => document.head.append(Object.assign(document.createElement('script'), { src: 'game.js', onload: r, onerror: x })));
+  const G = MannayoGame, g = G.debug, at = id => g.friends.get(id);
+  G.init(cv, { friend: id => opened.push(id), profile() {}, moved() {}, enter() {}, blocked: () => false, myLook: () => look, myLabel: () => '', answer: () => '', defeat() {} }, []);
+  const tap = id => { const r = cv.getBoundingClientRect(), v = (p, s, m) => s >= m ? (m - s) / 2 : Math.max(0, Math.min(m - s, p)); cv.dispatchEvent(new PointerEvent('pointerdown', { clientX: at(id).x - Math.round(v(g.me.x - 400, 800, W * T)) + r.left, clientY: at(id).y - 15 - Math.round(v(g.me.y - 350, 700, H * T)) + r.top })); g.step(4); };
+  const run = f => { opened.length = 0; G.leave(); G.place(624, 528); for (const [id, dx] of [[1, 128], [2, -128]]) G.friend({ id, label: 'x', x: 624 + dx, y: 528, dir: 0, look }); tap(1); f(); g.step(200); return opened.join(); };
+  check('다른 친구를 누르면 마지막 친구만 열린다', run(() => tap(2)) === '2');
+  check('움직인 친구를 따라간다', run(() => G.friend({ id: 1, x: 752, y: 656, dir: 0 })) === '1');
+  check('나가거나 차단된 친구는 열리지 않는다', run(() => G.leave(1)) === '');
+  check('연결이 끊기면 열리지 않는다', run(() => G.leave()) === '');
+  cv.remove();
+}
 window.simTools = { join, wait, check, out, connect };
 const h = await join('H', 'focusroom11'), g = await join('G', 'focusroom11');
 h.tell({ t: 'sit', on: true }); g.tell({ t: 'sit', on: true });

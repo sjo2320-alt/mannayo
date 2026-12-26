@@ -168,6 +168,12 @@ const script = src => new Promise((ok, no) => document.head.append(h('script', {
 
 // ---- plaza with invited friends ----
 const invited = () => location.hash.match(/^#p=([a-z0-9]{10,20})$/)?.[1];
+// Opening another invite link while the app is open changes only the address, without a reload.
+addEventListener('hashchange', () => {
+  const c = invited();
+  if (!c || !S.me || c === window.MannayoNet?.code) return;
+  close(); joinPlaza(c).then(() => { if (tab !== 'plaza' && tab !== 'room') go('plaza'); });
+});
 let netState = 'off';
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => (b % 36).toString(36)).join('');
 function showNet() {
@@ -179,7 +185,7 @@ function joinPlaza(code) {
     Object.assign(MannayoNet, { me: () => S.me, count: showNet, notice: toast, room: gotRoom, heard: roomHeard, spoke: id => { const name = friendName(id); if (name) spoke = [{ id, name, at: Date.now() }, ...spoke.filter(p => p.id !== id)].slice(0, 8); }, classes: l => { classes = l; showClasses(); showSoon(); }, status: s => { netState = s; if (s !== 'on') { room = null; classes = classes.map(c => ({ ...c, link: '' })); } showNet(); showRoom(); showClasses(); showSoon(); } });
     MannayoNet.sit(tab === 'room');
     history.replaceState(null, '', '#p=' + code);
-    roomChat = []; classes = []; spoke = []; MannayoNet.join(code); if (tab === 'room') draw();
+    room = null; roomChat = []; classes = []; spoke = []; MannayoNet.join(code); if (tab === 'room') draw();
   }).catch(() => toast('친구 광장을 불러오지 못했어요. 다시 눌러 주세요.'));
 }
 const movePlaza = () => { const c = newCode(); joinPlaza(c).then(() => { if (window.MannayoNet?.code === c) friendsBox(); }); };   // show the link only once the plaza is ready

@@ -250,7 +250,10 @@
       if (!f) friends.set(p.id, { ...person(p.x, p.y, p.look), id: p.id, n: 1 + p.id % 7, label: p.label, dir: p.dir, tx: p.x, ty: p.y });
       else { f.tx = p.x; f.ty = p.y; f.dir = p.dir; }
     },
-    leave(id) { id == null ? friends.clear() : friends.delete(id); },
+    leave(id) {
+      id == null ? friends.clear() : friends.delete(id);
+      if (target?.tx != null && !friends.has(target.id)) { target = null; path = []; }   // no card for someone who just left
+    },
     hear(id, text) { const f = friends.get(id); if (f) speak(f, text); },
     nameOf: id => friends.get(id)?.label,
     walkToField() {

@@ -22,6 +22,7 @@
       s.send(JSON.stringify({ t: 'hello', code, secret, blocks: blocks(), name: m.name, area: m.showArea ? m.area : '', look: m.look }));
     };
     s.onmessage = e => {
+      if (ws !== s) return;   // a plaza I already left
       const m = JSON.parse(e.data); heard = Date.now();
       if (m.t === 'welcome') { retry = 0; G.leave(); G.place(m.x, m.y); lastX = m.x; lastY = m.y; if (seat) send({ t: 'sit', on: true }); N.status('on'); }
       else if (m.t === 'people') for (const p of m.list) { if (p.label || G.nameOf(p.id)) G.friend(p); N.count(); }
