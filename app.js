@@ -69,7 +69,7 @@ function go(next) {
   if (tab === 'plaza') startGame(); else { if (tab === 'room') window.MannayoNet?.resume(); else window.MannayoNet?.pause(); window.MannayoGame?.stop(); draw(); $('page').scrollTop = 0; }
   showSoon();
 }
-const draw = () => { if (tab !== 'plaza') $('page').replaceChildren(...PAGES[tab]()); };
+const draw = () => { if (tab !== 'plaza') $('page').replaceChildren(...PAGES[tab]().filter(Boolean)); };
 const update = () => { save(); draw(); hud(); showSoon(); };
 
 // ---- plaza ----
@@ -106,13 +106,14 @@ function showNet() {
   $('net').textContent = { on: `친구 광장, 근처에 ${n}명`, lost: '다시 연결하는 중', full: '광장이 가득 찼어요', off: '친구와 같이하기' }[netState];
 }
 function joinPlaza(code) {
-  (window.MannayoNet ? Promise.resolve() : script('net.js')).then(() => {
+  return (window.MannayoNet ? Promise.resolve() : script('net.js')).then(() => {
     Object.assign(MannayoNet, { me: () => S.me, count: showNet, notice: toast, room: gotRoom, heard: roomHeard, classes: l => { classes = l; showClasses(); showSoon(); }, status: s => { netState = s; if (s !== 'on') { room = null; classes = classes.map(c => ({ ...c, link: '' })); } showNet(); showRoom(); showClasses(); showSoon(); } });
     MannayoNet.sit(tab === 'room');
     history.replaceState(null, '', '#p=' + code);
     roomChat = []; classes = []; MannayoNet.join(code); if (tab === 'room') draw();
   }).catch(() => toast('친구 광장을 불러오지 못했어요. 다시 눌러 주세요.'));
 }
+const movePlaza = () => { const c = newCode(); joinPlaza(c).then(() => { if (window.MannayoNet?.code === c) friendsBox(); }); };   // show the link only once the plaza is ready
 function friendsBox() {
   const code = window.MannayoNet?.code;
   if (code) {
@@ -124,8 +125,7 @@ function friendsBox() {
   open(h('h3', {}, '친구와 같이하기'), h('p', {}, '나만의 광장을 만들고 링크로 친구를 초대하세요. 같은 광장에서 서로 보이고 말풍선으로 대화할 수 있어요.'),
     h('p', { className: 'sub' }, '친구에게는 닉네임, 공개한 동네, 캐릭터만 보여요.'),
     h('div', { className: 'row' }, h('button', { className: 'main', onclick: () => {
-      joinPlaza(newCode());
-      setTimeout(friendsBox, 700);
+      movePlaza();
     } }, '광장 만들기'), closeBtn()));
 }
 function friendCard(id) {
@@ -140,7 +140,7 @@ function friendCard(id) {
 function afterBlock() {
   open(h('h3', {}, '차단했어요'), h('p', {}, '이제 서로 보이지 않고 말도 들리지 않아요.'),
     h('p', { className: 'sub' }, '초대 링크를 아는 사람은 다른 이름으로 다시 들어올 수 있어요. 걱정되면 새 광장으로 옮기고, 믿는 친구에게만 새 링크를 보내세요.'),
-    h('div', { className: 'row' }, h('button', { className: 'main', onclick: () => { joinPlaza(newCode()); setTimeout(friendsBox, 700); } }, '새 광장으로 옮기기'), closeBtn('여기 있기')));
+    h('div', { className: 'row' }, h('button', { className: 'main', onclick: movePlaza }, '새 광장으로 옮기기'), closeBtn('여기 있기')));
 }
 $('net').onclick = friendsBox;
 $('toRoom').onclick = () => openRoom();
@@ -431,7 +431,8 @@ const PAGES = {
         const own = S.hats.includes(c), on = (m.look.hat || '') === c;
         return h('button', { disabled: on || !own && S.coins < price, onclick: () => { if (!own) { S.coins -= price; S.hats.push(c); } m.look.hat = c; update(); } }, on ? `${n} (착용 중)` : own ? n : `${n}, 코인 ${price}`);
       })),
-      h('h2', {}, '내 데이터'), h('p', { className: 'sub' }, '모든 기록은 이 기기의 브라우저에만 저장돼요.'),
+      h('h2', {}, '문의'), h('p', {}, '고장, 신고, 개인정보 문의는 ', mail(), '로 보내 주세요.'),
+      h('h2', {}, '내 데이터'), h('p', { className: 'sub' }, '프로필, 할 일, 약속, 꽃과 코인은 이 기기의 브라우저에만 저장돼요.'),
       h('div', { className: 'row' }, h('button', { onclick: () => {
         const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' })), download: 'mannayo-data.json' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
       } }, '내보내기'), h('button', { className: 'bad', onclick: () => { if (confirm('모든 기록을 지우고 처음부터 시작할까요? 되돌릴 수 없어요.')) { localStorage.removeItem(KEY); location.reload(); } } }, '모두 지우기'))
@@ -476,6 +477,7 @@ function welcome() {
     closeBtn('닫고 광장 둘러보기')));
 }
 
+const mail = () => h('a', { href: 'mailto:sjo2001@naver.com' }, 'sjo2001@naver.com');
 // Says only what the code does today. Change it together with server.mjs.
 const privacy = () => h('details', { className: 'privacy' }, h('summary', {}, '내 정보는 어떻게 쓰이나요?'), h('ul', {},
   h('li', {}, '프로필, 꽃, 코인은 이 기기에만 저장돼요. 브라우저 기록을 지우면 사라져요.'),
@@ -483,7 +485,8 @@ const privacy = () => h('details', { className: 'privacy' }, h('summary', {}, '�
   h('li', {}, '대화는 저장하지 않아요. 단, 신고가 들어오면 신고 이유, 신고된 사람의 닉네임과 마지막 말 10개를 확인을 위해 서버에 보관해요.'),
   h('li', {}, '강의를 열면 제목, 시간, 회의 링크, 닉네임이 서버에 저장되고 강의 하루 뒤에 지워져요.'),
   h('li', {}, '신고, 차단, 강의 신청을 구분하려고 이 기기의 번호를 알아볼 수 없게 바꿔 함께 저장해요.'),
-  h('li', {}, '접속할 때 인터넷 주소(IP)를 접속 수 제한에 잠깐 쓰고, 만나요는 따로 저장하지 않아요.')));
+  h('li', {}, '접속할 때 인터넷 주소(IP)를 접속 수 제한에 잠깐 쓰고, 만나요는 따로 저장하지 않아요.'),
+  h('li', {}, '문의: ', mail())));
 function editMe() {
   const m = S.me || { look: { hair: '#30303a', top: '#17a398', hat: '' }, ageMode: 'decade', showArea: false, showJob: false }, first = !S.me;
   const name = h('input', { required: true, maxLength: 10, value: m.name || '' }), age = h('input', { type: 'number', min: 19, max: 99, required: true, value: m.age || '' });
