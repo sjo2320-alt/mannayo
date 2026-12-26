@@ -47,6 +47,7 @@ check('다른 광장 사람은 안 보인다', !sees(a, c) && !sees(c, a));
 a.tell({ t: 'say', text: '안녕', id: b.id });
 check('말풍선이 전달되고 발신자는 A', b.last('say')?.text === '안녕' && b.last('say').id === a.id);
 check('다른 광장에는 말이 안 간다', !c.last('say'));
+a.tell({ t: 'ping' }); check('살아 있는지 물으면 답한다', !!a.last('pong'));
 const at = a.last('welcome');
 a.tell({ t: 'move', x: at.x + 2000, y: at.y, dir: 0 });
 check('순간이동을 되돌린다', a.last('fix')?.x === at.x);

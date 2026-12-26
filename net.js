@@ -1,7 +1,7 @@
 // Invite-only plaza with real people. Loaded only when someone joins one. Connected only while the plaza is open.
 (() => {
   let ws = null, code = '', wanted = false, retry = 0, timer, lastX, lastY, lastDir;
-  let seat = false;
+  let seat = false, heard = 0;
   const none = () => {}, idle = { leave: none, place: none, friend: none, hear: none, nameOf: none };
   const G = new Proxy({}, { get: (_, k) => (window.MannayoGame || idle)[k] });   // the plaza may not be loaded yet
   const secret = (() => {
@@ -22,7 +22,7 @@
       s.send(JSON.stringify({ t: 'hello', code, secret, blocks: blocks(), name: m.name, area: m.showArea ? m.area : '', look: m.look }));
     };
     s.onmessage = e => {
-      const m = JSON.parse(e.data);
+      const m = JSON.parse(e.data); heard = Date.now();
       if (m.t === 'welcome') { retry = 0; G.leave(); G.place(m.x, m.y); lastX = m.x; lastY = m.y; if (seat) send({ t: 'sit', on: true }); N.status('on'); }
       else if (m.t === 'people') for (const p of m.list) { if (p.label || G.nameOf(p.id)) G.friend(p); N.count(); }
       else if (m.t === 'gone') { G.leave(m.id); N.count(); }
@@ -42,6 +42,16 @@
       if (wanted) timer = setTimeout(connect, Math.min(15000, 1000 * 2 ** retry++));
     };
   }
+  // A phone that slept or changed networks can keep a dead connection that still looks open. Ask once and reconnect if nothing comes back.
+  function wake() {
+    if (document.hidden || !wanted) return;
+    if (!ws) { retry = 0; return connect(); }
+    if (ws.readyState !== 1) return;
+    const s = ws, asked = Date.now(); send({ t: 'ping' });
+    setTimeout(() => { if (ws !== s || heard >= asked) return; const end = s.onclose; s.onclose = s.onmessage = null; s.close(); retry = 0; end(); }, 4000);
+  }
+  document.addEventListener('visibilitychange', wake);
+  addEventListener('online', wake);
   const N = window.MannayoNet = {
     me: null, status: null, room: null, heard: null, classes: null, act: send, count: null, notice: null,
     get online() { return ws?.readyState === 1; },

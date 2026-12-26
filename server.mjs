@@ -131,6 +131,7 @@ function connect(ws) {
     if (!me) return m.t === 'hello' ? hello(m) : ws.close();
     const now = Date.now();
     if (m.t === 'move') move(m, now);
+    else if (m.t === 'ping') send(me, { t: 'pong' });
     else if (m.t === 'sit') {
       if (!!me.seat === !!m.on || now - me.sat < 300 && m.on) return;
       me.sat = now; me.seat = m.on ? nextSeat++ : 0; sendRoom(plaza);
@@ -228,6 +229,6 @@ setInterval(() => {
     sendRoom(plaza);
   }
 }, 500);
-setInterval(() => { for (const ws of wss.clients) { if (!ws.alive) ws.terminate(); else { ws.alive = false; ws.ping(); } } }, 30000);
+setInterval(() => { for (const ws of wss.clients) { if (!ws.alive) ws.terminate(); else { ws.alive = false; ws.ping(); } } }, 15000);
 
 server.listen(PORT, '0.0.0.0', () => console.log(`mannayo on ${PORT}`));
