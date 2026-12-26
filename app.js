@@ -38,9 +38,39 @@ const fresh = () => ({
     { id: 'm2', title: '조용히 같이 일해요', kind: '공부', at: Date.now() + 50 * HOUR, place: '합정역 근처 카페', max: 6, people: ['민호', '태오', '지우'], host: '민호' }
   ]
 });
-let S;
-try { S = { ...fresh(), ...JSON.parse(localStorage.getItem(KEY)) }; } catch { S = fresh(); }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { toast('저장 공간이 부족해서 저장하지 못했어요.'); } };
+let S, seen = null, unsaved = false;   // seen: the stored text this tab last read or wrote
+try { seen = localStorage.getItem(KEY); S = { ...fresh(), ...JSON.parse(seen) }; } catch { S = fresh(); }
+// Take over what another tab stored. Objects keep their identity, so open dialogs still point at live data.
+function adopt(o, n) {
+  for (const k of Object.keys(o)) if (!(k in n)) delete o[k];
+  for (const [k, v] of Object.entries(n)) o[k] = blend(o[k], v);
+  return o;
+}
+function blend(a, b) {
+  if (Array.isArray(a) && Array.isArray(b)) { a.splice(0, a.length, ...b.map(x => { const y = x?.id && a.find(z => z?.id === x.id); return y ? adopt(y, x) : x; })); return a; }
+  return a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b) ? adopt(a, b) : b;
+}
+// True when another tab had stored something newer, which this tab now shows.
+function sync() {
+  let raw; try { raw = localStorage.getItem(KEY); } catch { return false; }
+  if (raw === seen) return false;
+  if (raw === null || !tab) { location.reload(); return true; }
+  try { adopt(S, { ...fresh(), ...JSON.parse(raw) }); } catch { return false; }
+  seen = raw; warn(false); draw(); hud(); showSoon();
+  return true;
+}
+function warn(on) { unsaved = on; $('unsaved').hidden = !on; }
+// False when nothing was stored. Callers must not report success then.
+function save() {
+  if (sync()) { toast('다른 창에서 바뀐 기록을 불러왔어요. 방금 한 일을 다시 해 주세요.'); return false; }
+  const raw = JSON.stringify(S);
+  try { localStorage.setItem(KEY, raw); } catch { warn(true); toast(''); return false; }
+  seen = raw; warn(false); return true;
+}
+addEventListener('storage', e => { if (e.key === KEY || e.key === null) sync(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+$('resave').onclick = () => { if (save()) toast('저장했어요.'); };
+setInterval(() => { if (unsaved) save(); }, 5000);
 const rel = id => S.follows[id] ||= {};
 const resident = id => RESIDENTS.find(r => r.id === id);
 
@@ -69,10 +99,17 @@ function go(next) {
   if (tab === 'plaza') startGame(); else { if (tab === 'room') window.MannayoNet?.resume(); else window.MannayoNet?.pause(); window.MannayoGame?.stop(); draw(); $('page').scrollTop = 0; }
   showSoon();
 }
-const draw = () => { if (tab !== 'plaza') $('page').replaceChildren(...PAGES[tab]().filter(Boolean)); };
-const update = () => { save(); draw(); hud(); showSoon(); };
+let drawn = null;
+// Rebuilding the same page keeps text that was typed but not submitted.
+const draw = () => {
+  if (tab === 'plaza') { drawn = tab; return; }
+  const boxes = () => [...$('page').querySelectorAll('input:not([type=checkbox])')], old = drawn === tab ? boxes() : [], at = old.indexOf(document.activeElement);
+  $('page').replaceChildren(...PAGES[tab]().filter(Boolean)); drawn = tab;
+  boxes().forEach((b, i) => { b.was = b.value; if (old[i] && old[i].value !== old[i].was) b.value = old[i].value; if (i === at) b.focus(); });
+};
+const update = () => { const ok = save(); draw(); hud(); showSoon(); return ok; };
 // For timers: the work and room pages hold half-typed text, so they are not rebuilt behind the user's back.
-const refresh = () => { save(); if (tab !== 'work' && tab !== 'room') draw(); hud(); showSoon(); };
+const refresh = () => { const ok = save(); if (tab !== 'work' && tab !== 'room') draw(); hud(); showSoon(); return ok; };
 
 // ---- plaza ----
 let loading;
@@ -91,7 +128,7 @@ function startGame() {
     enter: id => id === 'class' ? openRoom() : go({ office: 'work', cafe: 'meetup', home: 'mine' }[id]),
     defeat: () => {
       S.coins += 3; S.kills++;
-      if (S.kills >= 5 && !S.questDone) { S.questDone = true; S.coins += 30; toast('첫 퀘스트 완료! 코인 30개를 받았어요. 내 공간에서 모자를 사 보세요.'); }
+      if (S.kills >= 5 && !S.questDone) { S.questDone = true; S.coins += 30; if (save()) toast('첫 퀘스트 완료! 코인 30개를 받았어요. 내 공간에서 모자를 사 보세요.'); }
       save(); hud();
     }
   }, RESIDENTS));
@@ -189,7 +226,7 @@ function openRoom() {
   if (!window.MannayoNet?.code && c) joinPlaza(c);
 }
 function gotRoom(m) {
-  if (room?.phase === 'focus' && m.phase === 'rest') { S.focusDone.push(Date.now()); bloom(); save(); toast('25분 집중 완료! 내 정원에 꽃이 피었어요. 5분 쉬어요.'); }
+  if (room?.phase === 'focus' && m.phase === 'rest') { if (!(Date.now() - S.focusDone[S.focusDone.length - 1] < 60000)) { S.focusDone.push(Date.now()); bloom(); } if (save()) toast('25분 집중 완료! 내 정원에 꽃이 피었어요. 5분 쉬어요.'); }
   room = { ...m, end: Date.now() + m.left };
   showRoom(); showSoon();
 }
@@ -243,7 +280,7 @@ function profile(id) {
       h('button', { onclick: () => {
         f.following = !f.following;
         if (!f.following) f.followsMe = false;
-        else setTimeout(() => { if (f.following && !f.blocked) { f.followsMe = true; save(); toast(`${r.name}님도 나를 팔로우했어요.`); if ($('box').open && $('box').dataset.id === id) profile(id); refresh(); } }, 2500);
+        else setTimeout(() => { if (f.following && !f.blocked) { f.followsMe = true; if (save()) toast(`${r.name}님도 나를 팔로우했어요.`); if ($('box').open && $('box').dataset.id === id) profile(id); refresh(); } }, 2500);
         update(); profile(id);
       } }, f.following ? '팔로우 취소' : '팔로우'),
       h('button', { disabled: !canWhisper(f), onclick: () => whisper(id) }, '귓속말')),
@@ -274,7 +311,7 @@ function ask(id) {
     field('무엇을 할까요', kind),
     h('div', { className: 'row' }, h('button', { className: 'main', onclick: () => {
       const d = { id: uid(), with: id, kind: kind.value, state: 'asked' };
-      S.dates.unshift(d); close(); update(); toast('신청을 보냈어요.'); setTimeout(() => answer(d.id), 3000);
+      S.dates.unshift(d); close(); if (update()) toast('신청을 보냈어요.'); setTimeout(() => answer(d.id), 3000);
     } }, '신청하기'), closeBtn('취소')));
   $('box').dataset.id = '';
 }
@@ -284,7 +321,7 @@ function answer(did) {
   const r = resident(d.with), yes = r.wants.includes(d.kind) && !rel(d.with).blocked;
   d.state = yes ? 'accepted' : 'declined';
   if (!yes) rel(d.with).declinedAt = Date.now();
-  refresh(); toast(yes ? `${r.name}님이 받아들였어요! 만남에서 약속을 정하세요.` : `${r.name}님이 정중히 거절했어요.`);
+  if (refresh()) toast(yes ? `${r.name}님이 받아들였어요! 만남에서 약속을 정하세요.` : `${r.name}님이 정중히 거절했어요.`);
 }
 function plan(d) {
   const at = h('input', { type: 'datetime-local', required: true, value: localInput(Date.now() + 24 * HOUR), min: localInput(Date.now()) });
@@ -292,20 +329,22 @@ function plan(d) {
   const dep = pick('dep', [0, 5000, 10000, 30000].map(n => [n, n ? won(n) : '없음']), 5000);
   open(h('form', { onsubmit: e => {
     e.preventDefault();
+    if (d.state !== 'accepted') return close();   // already settled in another tab
     const t = new Date(at.value).getTime(), n = Number(dep.value);
     if (!(t > Date.now())) return toast('지금보다 뒤의 시간을 골라 주세요.');
     if (n > S.wallet) return toast('모의 잔액이 부족해요.');
     S.wallet -= n; Object.assign(d, { at: t, place: place.value.trim(), deposit: n, state: 'confirmed' });
-    close(); update(); toast('가상 주민이 조건에 동의했어요. 약속이 확정됐어요.');
+    close(); if (update()) toast('가상 주민이 조건에 동의했어요. 약속이 확정됐어요.');
   } }, h('h3', {}, '약속 정하기'), h('p', { className: 'sub' }, '사람이 많은 공개된 장소를 추천해요.'),
     field('날짜와 시간', at), h('br'), field('정확한 장소', place), h('br'), field('예약금 (모의 금액)', dep),
     h('p', { className: 'sub' }, h('br'), '약속 5시간 전까지 취소하면 전액 돌려받고, 그 뒤로 1시간마다 20%씩 줄어요.'),
     h('div', { className: 'row' }, h('button', { className: 'main' }, '이대로 정하기'), closeBtn('취소'))));
 }
 function finish(d, outcome, text) {
+  if (d.state !== 'confirmed') return close();
   const back = settle(outcome, d.deposit, d.at, Date.now());
   S.wallet += back; Object.assign(d, { state: 'done', result: text, back });
-  close(); update(); toast(`${text}. ${won(back)}을 돌려받았어요.`);
+  close(); if (update()) toast(`${text}. ${won(back)}을 돌려받았어요.`);
 }
 function cancel(d) {
   const r = refund(d.deposit, d.at, Date.now());
@@ -322,7 +361,7 @@ const mmss = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Stri
 const span = ms => { const m = Math.floor(ms / 60000); return m >= 60 ? `${m / 60 | 0}시간 ${m % 60}분` : `${m}분`; };
 function tickClock() {
   roomClock();
-  if (S.focusEnd && Date.now() >= S.focusEnd) { S.focusEnd = null; bloom(); refresh(); toast('25분 집중 완료! 내 정원에 꽃이 피었어요. 잠깐 쉬어요.'); }
+  if (S.focusEnd && Date.now() >= S.focusEnd) { S.focusEnd = null; bloom(); if (refresh()) toast('25분 집중 완료! 내 정원에 꽃이 피었어요. 잠깐 쉬어요.'); }
   if ($('focus')) $('focus').textContent = mmss(S.focusEnd ? S.focusEnd - Date.now() : 25 * 60000);
   if ($('focusGo')) $('focusGo').textContent = S.focusEnd ? '그만하기' : '집중 시작';
 }
@@ -363,7 +402,7 @@ const PAGES = {
       const ok = /^https:\/\//.test(S.links[key] || '');
       return h('div', {}, h('label', {}, name), h('div', { className: 'row' }, i, h('button', { onclick: () => {
         if (i.value && !/^https:\/\/\S+$/.test(i.value.trim())) return toast('https://로 시작하는 주소를 넣어 주세요.');
-        S.links[key] = i.value.trim(); update(); toast('저장했어요.');
+        S.links[key] = i.value.trim(); if (update()) toast('저장했어요.');
       } }, '저장'), ok && h('a', { className: 'btn', href: S.links[key], target: '_blank', rel: 'noopener noreferrer' }, '열기')));
     };
     setTimeout(tickClock);
@@ -377,7 +416,7 @@ const PAGES = {
         h('div', {}, h('h2', {}, '집중 타이머'), h('div', { className: 'big', id: 'focus' }), h('p', { className: 'sub' }, '25분 동안 한 가지만 해요.'),
           h('button', { id: 'focusGo', onclick: () => { S.focusEnd = S.focusEnd ? null : Date.now() + 25 * 60000; update(); } }, S.focusEnd ? '그만하기' : '집중 시작'))),
       h('h2', {}, '할 일'),
-      h('form', { className: 'row', onsubmit: e => { e.preventDefault(); const t = input.value.trim(); if (!t) return; S.tasks.unshift({ id: uid(), text: t, due: due.value, done: false }); update(); document.querySelector('#page form input').focus(); } }, input, due, h('button', { className: 'main' }, '추가')),
+      h('form', { className: 'row', onsubmit: e => { e.preventDefault(); const t = input.value.trim(); if (!t) return; S.tasks.unshift({ id: uid(), text: t, due: due.value, done: false }); if (save() || unsaved) input.value = due.value = ''; draw(); document.querySelector('#page form input').focus(); } }, input, due, h('button', { className: 'main' }, '추가')),
       h('br'),
       S.tasks.length ? h('ul', { className: 'list' }, S.tasks.map(t => h('li', {},
         h('input', { type: 'checkbox', checked: t.done, 'aria-label': t.text + ' 완료', onchange: () => { t.done = !t.done; update(); } }),
@@ -396,7 +435,7 @@ const PAGES = {
         const mine = m.host === '나', joined = m.people.includes('나'), full = m.people.length >= m.max, past = m.at < Date.now();
         return h('li', {}, h('div', {}, h('h3', {}, m.title), h('span', { className: 'sub' }, `${m.kind}, ${when(m.at)}`, h('br'), `${m.place}, ${m.people.length}/${m.max}명 (${m.people.join(', ')})`)),
           mine ? h('button', { className: 'bad', onclick: () => { if (confirm('이 모임을 취소할까요?')) { S.meetups = S.meetups.filter(x => x !== m); update(); } } }, '모임 취소')
-            : h('button', { disabled: past || full && !joined, onclick: () => { m.people = joined ? m.people.filter(p => p !== '나') : [...m.people, '나']; update(); toast(joined ? '참가를 취소했어요.' : '참가했어요!'); } }, past ? '지난 모임' : joined ? '참가 취소' : full ? '자리 없음' : '참가하기'));
+            : h('button', { disabled: past || full && !joined, onclick: () => { m.people = joined ? m.people.filter(p => p !== '나') : [...m.people, '나']; if (update()) toast(joined ? '참가를 취소했어요.' : '참가했어요!'); } }, past ? '지난 모임' : joined ? '참가 취소' : full ? '자리 없음' : '참가하기'));
       })) : h('p', { className: 'sub' }, '첫 모임을 만들어 보세요.')
     ];
   },
@@ -455,7 +494,7 @@ function newMeetup() {
     e.preventDefault(); const t = new Date(at.value).getTime();
     if (!(t > Date.now())) return toast('지금보다 뒤의 시간을 골라 주세요.');
     S.meetups.push({ id: uid(), title: title.value.trim() || kind.value, kind: kind.value, at: t, place: place.value.trim(), max: Number(max.value), people: ['나'], host: '나' });
-    close(); update(); toast('모임을 만들었어요.');
+    close(); if (update()) toast('모임을 만들었어요.');
   } }, h('h3', {}, '모임 만들기'), h('br'), field('제목', title), h('br'), field('종류', kind), h('br'), field('날짜와 시간', at), h('br'), field('장소', place), h('br'), field('정원', max),
     h('div', { className: 'row' }, h('button', { className: 'main' }, '만들기'), closeBtn('취소'))));
 }
@@ -500,7 +539,8 @@ function editMe() {
   open(h('form', { onsubmit: e => {
     e.preventDefault(); if (!name.value.trim()) return toast('닉네임을 적어 주세요.');
     S.me = { name: name.value.trim(), age: Number(age.value), ageMode: mode.value, area: area.value.trim(), showArea: sa.checked, job: job.value.trim(), showJob: sj.checked, bio: bio.value.trim(), look: { hair: hair.value, top: top.value, hat: m.look.hat } };
-    close(); save(); go(first ? 'plaza' : tab);
+    const ok = save(); if (ok || unsaved) close(); else return;
+    go(first ? 'plaza' : tab);
     if (first && !invited()) welcome();
   } }, h('h1', {}, first ? '만나요!' : '프로필'), h('p', { className: 'sub' }, first ? '일하고, 모이고, 만나다. 우리의 두 번째 동네. 19세 이상만 쓸 수 있어요.' : '공개할 것만 골라 주세요.'),
     h('div', { className: 'grid' }, field('닉네임', name), field('나이', age), field('나이 공개', mode), field('동네', area), field('직업', job), field('머리 색', hair), field('옷 색', top)),

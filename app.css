@@ -63,6 +63,8 @@ dialog .row { margin-top: 14px; }
 #toast:empty, #soon:empty { display: none; }
 #soon { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); width: min(420px, calc(100vw - 24px)); box-sizing: border-box; background: #fff; border: 2px solid var(--teal); border-radius: 12px; padding: 12px 14px; z-index: 8; overflow-wrap: anywhere; }
 #soon p { margin: 0 0 10px; }
+#unsaved { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); width: min(420px, calc(100vw - 24px)); box-sizing: border-box; background: #fff; border: 2px solid #c0392b; border-radius: 12px; padding: 10px 14px; z-index: 9; }
+#unsaved[hidden] { display: none; }
 
 @media (max-width: 720px) {
   body { flex-direction: column-reverse; }
