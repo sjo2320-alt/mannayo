@@ -4,6 +4,6 @@
   "private": true,
   "type": "module",
   "engines": { "node": ">=20" },
-  "scripts": { "start": "node server.mjs" },
+  "scripts": { "start": "node server.mjs", "test:restart": "node restart-test.mjs" },
   "dependencies": { "ws": "^8.18.0" }
 }
