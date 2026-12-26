@@ -1,0 +1,55 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><title>화면 시험</title><pre id="out">실행 중</pre>
+<script>
+// Opens the real app in small frames with throwaway data and checks the first visit, names, focus and fit. Your own saved data is put back.
+const KEY = 'mannayo.v1', kept = localStorage.getItem(KEY), out = [], check = (n, bad) => out.push((bad === true || bad?.length === 0 ? '통과  ' : '실패  ') + n + (Array.isArray(bad) && bad.length ? ' → ' + [...new Set(bad)].slice(0, 5).join(', ') : ''));
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function until(f) { for (let i = 0; i < 40; i++) { if (f()) return true; await wait(50); } return false; }
+async function app(w, h, data) {
+  if (data) localStorage.setItem(KEY, JSON.stringify(data)); else localStorage.removeItem(KEY);
+  const f = Object.assign(document.createElement('iframe'), { src: 'index.html', style: `width:${w}px;height:${h}px;border:0` });
+  await new Promise(r => { f.onload = r; document.body.append(f); });
+  const win = f.contentWindow, D = f.contentDocument, box = D.getElementById('box'), errors = [];
+  win.addEventListener('error', e => errors.push(e.message)); win.confirm = () => false; await wait(700);
+  return { f, win, D, box, errors, run: s => win.eval(s), all: s => [...(box.open ? box : D).querySelectorAll(s)].filter(e => e.getClientRects().length) };
+}
+const nameOf = e => (e.getAttribute('aria-label') || [...(e.labels || [])].map(l => l.textContent).join(' ') || (e.tagName === 'BUTTON' || e.tagName === 'A' ? e.textContent : '') || '').trim();
+const CTRL = 'button,input,select,textarea,a[href]';
+const nameless = a => a.all(CTRL).filter(e => !nameOf(e)).map(e => e.id || e.tagName + (e.type || ''));
+function hidden(a, w, h) {   // what a keyboard user reaches must be visible once focused
+  a.box.querySelectorAll('details').forEach(d => { d.open = true; });
+  const bad = []; if (a.box.scrollWidth > a.box.clientWidth + 1) bad.push('옆으로 넘침');
+  for (const e of a.all(CTRL).filter(e => !e.disabled)) { e.focus(); e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); if (a.D.activeElement !== e) bad.push(nameOf(e) + ' 초점'); if (r.top < -1 || r.left < -1 || r.right > w + 1 || r.bottom > Math.max(h, r.height) + 1) bad.push(nameOf(e) + ' 가려짐'); }
+  return bad;
+}
+const ME = { me: { name: '가나다라마바사아자차', age: 30, ageMode: 'decade', area: '연남동', showArea: true, job: '', showJob: false, bio: '', look: { hair: '#30303a', top: '#17a398', hat: '' } } };
+(async () => {
+  let a = await app(360, 320);
+  check('첫 방문에 프로필 창이 열린다', a.box.open);
+  check('첫 화면의 모든 칸과 단추에 이름이 있다', nameless(a)); check('첫 화면: 키보드가 올라온 높이에서도 모두 닿는다', hidden(a, 360, 320));
+  const [name, age] = a.box.querySelectorAll('input'), form = a.box.querySelector('form');
+  name.value = '시험'; a.box.close();
+  check('뒤로 가기로 창이 닫혀도 다시 열리고 적은 글이 남는다', await until(() => a.box.open) && name.value === '시험');
+  name.value = '   '; age.value = 25; age.focus(); form.requestSubmit();
+  check('빈 닉네임이면 알려 주고 그 칸으로 간다', a.box.open && a.D.activeElement === name && a.box.innerText.includes('닉네임을 적어 주세요') && !a.run('S.me'));
+  name.value = '시험'; age.value = 18; const young = form.checkValidity(); age.value = 25; check('19세부터 들어올 수 있다', !young && form.checkValidity());
+  form.requestSubmit(); check('들어가면 무엇부터 할지 고르는 창이 나온다', await until(() => a.box.querySelector('.welcome')) && a.box.open);
+  a.box.close(); await wait(200); check('들어온 뒤에는 창을 닫을 수 있다', !a.box.open); check('첫 방문 오류 없음', a.errors); a.f.remove();
+  for (const w of [320, 360]) {
+    a = await app(w, 320, ME); const names = [], fit = [], pages = [], heads = [];
+    a.run("S.dates.unshift({ id: 'd', with: 'suji', kind: KINDS[0], state: 'accepted' }); spoke = [{ id: 1, name: '시험', at: Date.now() }]");
+    for (const t of ['plaza', 'work', 'meetup', 'date', 'mine', 'room']) { a.run(`go('${t}')`); await wait(30); names.push(...nameless(a).map(x => t + ' ' + x)); const p = a.D.getElementById('page'); if (p.scrollWidth > p.clientWidth + 1 || a.D.documentElement.scrollWidth > w) pages.push(t); }
+    for (const d of ['editMe()', 'newMeetup()', 'plan(S.dates[0])', 'newClass()', "whisper('suji')", "profile('suji')", "ask('minho')", 'welcome()', 'friendsBox()', "friendCard(1)", 'afterBlock()']) {
+      a.run(d); if (!a.box.open) { fit.push(d + ' 안 열림'); continue; }
+      if (!a.box.contains(a.D.activeElement)) fit.push(d + ' 초점이 창 밖'); if (!a.box.querySelector('h1,h2,h3')) heads.push(d);
+      names.push(...nameless(a).map(x => d + ' ' + x)); fit.push(...hidden(a, w, 320).map(x => d + ' ' + x)); a.box.close();
+    }
+    check(`${w}px: 화면 6개와 창 11개의 칸과 단추에 이름이 있다`, names); check(`${w}px: 화면이 옆으로 넘치지 않는다`, pages);
+    check(`${w}px: 창 11개에서 초점이 닿는 것은 모두 보인다`, fit); check(`${w}px: 창마다 제목이 있다`, heads);
+    check(`${w}px: 탭 순서를 억지로 바꾼 곳이 없다`, [...a.D.querySelectorAll('[tabindex]')].filter(e => e.tabIndex > 0).map(e => e.id)); check(`${w}px: 오류 없음`, a.errors); a.f.remove();
+  }
+})().catch(e => out.push('실패  시험이 멈춤 → ' + e.message)).finally(() => {
+  document.querySelectorAll('iframe').forEach(f => f.remove());
+  if (kept === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, kept);
+  document.getElementById('out').textContent = `${out.length}개 중 ${out.filter(x => x.startsWith('통과')).length}개 통과\n` + out.join('\n'); window.uiDone = true;
+});
+</script></html>
