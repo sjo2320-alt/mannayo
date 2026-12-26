@@ -122,6 +122,10 @@ const ME = { me: { name: '가나다라마바사아자차', age: 30, ageMode: 'de
   const back = [a.run("joinPlaza('uitestplaza1')"), a.run("joinPlaza('uitestplaza2')"), a.run("joinPlaza('uitestplaza1')")]; await Promise.all(back); last().up(); await wait(30);
   if (win.socks.filter(s => s.readyState !== 3).length !== 1) stale.push('연결이 여러 개'); if (last().sent[0].code !== 'uitestplaza1') stale.push('다른 광장에 연결'); if (say.value !== '가 광장' || mic().value !== '가 방') stale.push('초안 섞임 ' + say.value + '/' + mic().value);
   check('가, 나, 가로 빨리 옮겨도 말, 사람, 강의, 신고, 알림이 섞이지 않는다', stale);
+  // The old plaza's answer arrives while a report in the new plaza is still waiting for its own.
+  last().hear({ t: 'room', phase: 'idle', left: 0, host: true, stuck: false, list: [{ id: 0, me: true, label: '나', look: ME.me.look }, { id: 1, label: '새 친구', look: ME.me.look }] });
+  a.run('toast("")'); sue(); const lineNew = last(); lineA.hear({ t: 'reported' }); lineA.hear({ t: 'notice', text: '늦은 알림' }); lineA.onclose?.(); const mixed = saw('신고가 접수됐어요') || saw('늦은 알림') || saw(unsure);
+  lineNew.close(); check('앞 광장의 늦은 답이 새 광장에서 기다리는 신고를 바꾸지 않는다', lineNew.sent.some(m => m.t === 'report') && !mixed && saw(unsure)); ring(due()); last().up();
   check('적던 글은 저장하지 않는다', !win.stored().includes('가 광장') && !win.stored().includes('나 방'));
   check('광장을 옮기는 동안 저절로 보낸 말이 없다', chats() === before2); say.value = ''; mic().value = '';
   last().close(); const pending = due(); a.run("go('work')"); check('다른 화면으로 가면 다시 시도하지 않는다', pending.off === true && !due());
