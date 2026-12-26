@@ -82,6 +82,22 @@ const ME = { me: { name: '가나다라마바사아자차', age: 30, ageMode: 'de
   await wait(20); let n = win.socks.length, old = last(); win.dispatchEvent(new win.Event('online')); ring(due(4000)); ring(due());
   check('대답 없는 연결은 4초 뒤 끊고 새로 잇는다', old.readyState === 3 && old.sent.at(-1).t === 'ping' && win.socks.length === n + 1); last().up();
   await wait(20); n = win.socks.length; win.dispatchEvent(new win.Event('online')); last().hear({ t: 'pong' }); ring(due(4000)); check('대답한 연결은 그대로 둔다', win.socks.length === n);
+  // The line dies at the moment of sending: still marked open but refusing, or closing without having said so yet.
+  a.run("go('room')"); await wait(50); a.run('showRoom(); showClasses()');
+  last().hear({ t: 'room', phase: 'idle', left: 0, host: true, stuck: false, list: [{ id: 0, me: true, label: '나', look: ME.me.look }, { id: 1, label: '시험', look: ME.me.look }] });
+  const slips = [], realSend = last().send;
+  for (const [how, on, off] of [['거절', () => { last().send = () => { throw new Error('gone'); }; }, () => { last().send = realSend; }], ['닫히는 중', () => { last().readyState = 2; }, () => { last().readyState = 1; }]]) {
+    const told = what => { if (!a.D.body.textContent.includes(lost)) slips.push(how + ' ' + what + ' 안내'); a.run('toast("")'); };
+    const talk = a.D.querySelector('#roomTalk input'); talk.value = '방 말'; say.value = '광장 말'; on(); a.run('toast("")');
+    talk.form.requestSubmit(); told('방 대화'); if (talk.value !== '방 말' || text('roomLog').includes('방 말')) slips.push(how + ' 방 대화');
+    a.D.getElementById('sayForm').requestSubmit(); told('광장 말'); if (say.value !== '광장 말') slips.push(how + ' 광장 말');
+    a.D.getElementById('roomStart').click(); told('집중 시작');
+    a.run('newClass()'); const [q, , l] = a.box.querySelectorAll('input'); q.value = '기초'; l.value = 'https://a.test/'; a.box.querySelector('form').requestSubmit(); told('강의'); if (!a.box.open) slips.push(how + ' 강의'); a.box.close();
+    a.run('friendCard(1)'); a.box.querySelector('input').value = '이유'; [...a.box.querySelectorAll('button')].find(b => b.textContent === '신고').click(); told('신고'); if (!a.box.open) slips.push(how + ' 신고');
+    win.confirm = () => true; [...a.box.querySelectorAll('button')].find(b => b.textContent === '차단').click(); told('차단'); if (a.box.textContent.includes('차단했어요')) slips.push(how + ' 차단'); win.confirm = () => false; a.box.close(); off();
+  }
+  check('보내기 직전에 끊겨도 성공이라고 하지 않고 글이 남는다', slips);
+  a.D.querySelector('#roomTalk form').requestSubmit(); check('다시 되면 방 대화가 한 번만 간다', last().sent.filter(m => m.t === 'say' && m.text === '방 말').length === 1 && text('roomLog').includes('방 말'));
   last().close(); const pending = due(); a.run("go('work')"); check('다른 화면으로 가면 다시 시도하지 않는다', pending.off === true && !due());
   a.run("go('plaza')"); await wait(50); last().hear({ t: 'full' }); last().close(); check('가득 찬 광장은 알려 주고 되풀이해 두드리지 않는다', text('net') === '광장이 가득 찼어요' && !due());
   check('연결 시험 오류 없음', a.errors); files.push(...win.performance.getEntriesByType('resource').map(e => e.name)); a.f.remove();

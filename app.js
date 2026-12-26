@@ -301,8 +301,7 @@ $('sayForm').onsubmit = e => {
   e.preventDefault();
   const t = $('sayText').value.trim();
   if (!t || !window.MannayoGame) return;
-  if (window.MannayoNet?.code && !MannayoNet.online) return unsent();   // keep the text until friends can hear it
-  window.MannayoNet?.say(t);
+  if (window.MannayoNet?.code && !MannayoNet.say(t)) return unsent();   // keep the text until friends can hear it
   if (!MannayoGame.say(t) && !window.MannayoNet?.online) toast('가까이에 듣는 사람이 없어요.');
   $('sayText').value = ''; $('sayText').blur();
 };
@@ -420,13 +419,14 @@ const PAGES = {
       h('h1', {}, '같이 집중하는 작업실'), h('p', { className: 'sub', id: 'roomCount' }),
       h('div', { className: 'row' }, h('button', { onclick: friendsBox }, '친구 초대'), back),
       h('div', { className: 'big', id: 'roomClock' }), h('p', { id: 'roomState', role: 'status' }),
-      h('button', { className: 'main', id: 'roomStart', hidden: true, onclick: () => MannayoNet.start() }, '같이 집중하기'),
+      h('button', { className: 'main', id: 'roomStart', hidden: true, onclick: () => { if (!MannayoNet.start()) unsent(); } }, '같이 집중하기'),
       h('button', { className: 'main', id: 'roomNew', hidden: true, onclick: () => { joinPlaza(newCode()); toast('새 작업실이에요. 친구를 다시 초대해 주세요.'); } }, '새 작업실 만들기'),
       h('ul', { id: 'seats', 'aria-label': '함께 있는 사람' }),
       h('div', { id: 'roomTalk', hidden: true }, h('div', { className: 'talk', id: 'roomLog' }),
         h('form', { className: 'row', onsubmit: e => {
           e.preventDefault(); const t = input.value.trim(); if (!t) return;
-          MannayoNet.say(t); roomChat = [...roomChat.slice(-49), ['나', t]]; input.value = ''; showRoom();
+          if (!MannayoNet.say(t)) return unsent();
+          roomChat = [...roomChat.slice(-49), ['나', t]]; input.value = ''; showRoom();
         } }, input, h('button', { className: 'main' }, '보내기'))),
       h('h2', {}, '친구 강의'), h('ul', { className: 'list', id: 'classes' }), h('button', { onclick: newClass }, '강의 열기')
     ];

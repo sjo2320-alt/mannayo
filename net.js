@@ -10,7 +10,8 @@
     return s;
   })();
   const blocks = () => { try { return JSON.parse(localStorage.getItem('mannayo.blocks')) || []; } catch { return []; } };
-  const send = m => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
+  // false when it could not be sent, so the caller keeps the text
+  const send = m => { try { if (ws?.readyState !== 1) return false; ws.send(JSON.stringify(m)); return true; } catch { return false; } };
 
   function connect() {
     clearTimeout(timer);
@@ -54,7 +55,7 @@
   document.addEventListener('visibilitychange', wake);
   addEventListener('online', wake);
   const N = window.MannayoNet = {
-    me: null, status: null, room: null, heard: null, classes: null, act: m => N.online && (send(m), true), count: null, notice: null,
+    me: null, status: null, room: null, heard: null, classes: null, act: send, count: null, notice: null,
     get online() { return ws?.readyState === 1; },
     get code() { return code; },
     join(c) { if (ws) { const old = ws; ws = null; old.onclose = null; old.close(); G.leave(); } code = c; wanted = true; retry = 0; connect(); },
@@ -65,7 +66,7 @@
     sit(on) { if (seat !== on) { seat = on; send({ t: 'sit', on }); } },
     start: () => send({ t: 'start' }),
     say: text => send({ t: 'say', text }),
-    block: id => N.online && (send({ t: 'block', id }), true),   // false when it could not be sent
-    report: (id, reason) => N.online && (send({ t: 'report', id, reason }), true)
+    block: id => send({ t: 'block', id }),
+    report: (id, reason) => send({ t: 'report', id, reason })
   };
 })();
