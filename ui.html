@@ -98,6 +98,12 @@ const ME = { me: { name: '가나다라마바사아자차', age: 30, ageMode: 'de
   }
   check('보내기 직전에 끊겨도 성공이라고 하지 않고 글이 남는다', slips);
   a.D.querySelector('#roomTalk form').requestSubmit(); check('다시 되면 방 대화가 한 번만 간다', last().sent.filter(m => m.t === 'say' && m.text === '방 말').length === 1 && text('roomLog').includes('방 말'));
+  const saw = s => a.D.body.textContent.includes(s), kept = '입력한 글은 남아 있어요', unsure = '접수됐는지 확인할 수 없어요', sue = () => { a.run('friendCard(1)'); a.box.querySelector('input').value = '이유'; [...a.box.querySelectorAll('button')].find(b => b.textContent === '신고').click(); };
+  last().readyState = 2; say.value = '남을 말'; a.D.getElementById('sayForm').requestSubmit(); const k1 = saw(kept); a.D.getElementById('roomStart').click(); const k2 = saw(kept); last().readyState = 1; say.value = '';
+  check('글이 있을 때만 글이 남았다고 알린다', k1 && !k2);
+  sue(); last().hear({ t: 'reported' }); const done = saw('신고가 접수됐어요'); last().close(); check('접수된 신고는 끊겨도 다시 하라고 하지 않는다', done && !saw(unsure)); ring(due()); last().up();
+  sue(); last().close(); check('답을 받기 전에 끊긴 신고는 확인할 수 없다고 알린다', saw(unsure) && !saw('신고가 접수됐어요')); ring(due()); last().up();
+  last().close(); check('같은 안내를 되풀이하지 않는다', (a.run('toast("")'), ring(due()), last().up(), last().close(), !saw(unsure))); ring(due()); last().up();
   last().close(); const pending = due(); a.run("go('work')"); check('다른 화면으로 가면 다시 시도하지 않는다', pending.off === true && !due());
   a.run("go('plaza')"); await wait(50); last().hear({ t: 'full' }); last().close(); check('가득 찬 광장은 알려 주고 되풀이해 두드리지 않는다', text('net') === '광장이 가득 찼어요' && !due());
   check('연결 시험 오류 없음', a.errors); files.push(...win.performance.getEntriesByType('resource').map(e => e.name)); a.f.remove();

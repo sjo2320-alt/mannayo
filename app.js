@@ -191,7 +191,7 @@ function joinPlaza(code) {
 const movePlaza = () => { const c = newCode(); joinPlaza(c).then(() => { if (window.MannayoNet?.code === c) friendsBox(); }); };   // show the link only once the plaza is ready
 let spoke = [];   // people who talked in the last 10 minutes, so someone who left can still be reported
 const friendName = id => room?.list.find(p => p.id === id)?.label || window.MannayoGame?.nameOf(id) || spoke.find(p => p.id === id)?.name;
-const unsent = () => toast('연결이 끊겨서 보내지 못했어요. 잠시 뒤 다시 눌러 주세요.');
+const unsent = typed => toast('연결이 끊겨서 보내지 못했어요. ' + (typed ? '입력한 글은 남아 있어요.' : '잠시 뒤 다시 눌러 주세요.'));
 function friendsBox() {
   const code = window.MannayoNet?.code, recent = spoke.filter(p => p.at > Date.now() - 600000);
   if (code) {
@@ -213,7 +213,7 @@ function friendCard(id) {
   if (!name) return;
   const why = h('input', { maxLength: 200, placeholder: '무슨 일이 있었나요?', 'aria-label': '신고 이유' });
   open(h('h3', {}, name), h('p', { className: 'sub' }, '초대 링크로 들어온 실제 사람이에요. 이름만으로는 누구인지 확인할 수 없어요.'), why,
-    h('div', { className: 'row' }, h('button', { onclick: () => { if (MannayoNet.report(id, why.value)) close(); else unsent(); } }, '신고'),
+    h('div', { className: 'row' }, h('button', { onclick: () => { if (MannayoNet.report(id, why.value)) close(); else unsent(why.value); } }, '신고'),
       h('button', { className: 'bad', onclick: () => { if (confirm(`${name}님을 차단할까요? 서로 보이지 않아요.`)) { if (!MannayoNet.block(id)) return unsent(); spoke = spoke.filter(p => p.id !== id); afterBlock(); } } }, '차단'), closeBtn()));
 }
 // Without accounts a blocked person can clear the browser and return on the same link, so offer a new one.
@@ -255,7 +255,7 @@ setInterval(showSoon, 5000);
 function newClass() {
   const title = h('input', { required: true, maxLength: 40, placeholder: '예: 포토샵 기초' }), link = h('input', { type: 'url', required: true, maxLength: 300, pattern: 'https://.+', placeholder: 'https://' });
   const at = h('input', { type: 'datetime-local', required: true, value: localInput(Date.now() + 24 * HOUR), min: localInput(Date.now()) });
-  open(h('form', { onsubmit: e => { e.preventDefault(); if (MannayoNet.act({ t: 'class-add', title: title.value, at: new Date(at.value).getTime(), link: link.value })) close(); else unsent(); } },
+  open(h('form', { onsubmit: e => { e.preventDefault(); if (MannayoNet.act({ t: 'class-add', title: title.value, at: new Date(at.value).getTime(), link: link.value })) close(); else unsent(true); } },
     h('h3', {}, '강의 열기'), h('p', { className: 'sub' }, '초대받은 친구에게 제목과 시간이 보여요. 회의 링크는 신청한 사람에게만 보여요.'),
     field('제목', title), h('br'), field('시간', at), h('br'), field('회의 링크', link),
     h('p', { className: 'sub' }, '강의 정보와 닉네임은 서버에 저장되고 강의 하루 뒤에 지워져요.'),
@@ -301,7 +301,7 @@ $('sayForm').onsubmit = e => {
   e.preventDefault();
   const t = $('sayText').value.trim();
   if (!t || !window.MannayoGame) return;
-  if (window.MannayoNet?.code && !MannayoNet.say(t)) return unsent();   // keep the text until friends can hear it
+  if (window.MannayoNet?.code && !MannayoNet.say(t)) return unsent(true);   // keep the text until friends can hear it
   if (!MannayoGame.say(t) && !window.MannayoNet?.online) toast('가까이에 듣는 사람이 없어요.');
   $('sayText').value = ''; $('sayText').blur();
 };
@@ -425,7 +425,7 @@ const PAGES = {
       h('div', { id: 'roomTalk', hidden: true }, h('div', { className: 'talk', id: 'roomLog' }),
         h('form', { className: 'row', onsubmit: e => {
           e.preventDefault(); const t = input.value.trim(); if (!t) return;
-          if (!MannayoNet.say(t)) return unsent();
+          if (!MannayoNet.say(t)) return unsent(true);
           roomChat = [...roomChat.slice(-49), ['나', t]]; input.value = ''; showRoom();
         } }, input, h('button', { className: 'main' }, '보내기'))),
       h('h2', {}, '친구 강의'), h('ul', { className: 'list', id: 'classes' }), h('button', { onclick: newClass }, '강의 열기')
