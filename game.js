@@ -1,6 +1,8 @@
 // 2D plaza. Loaded only when the plaza tab opens; draws nothing while stopped or hidden.
 (() => {
   const { T, W, H, PLACES, FIELD, map, solid, free } = MannayoMap, FRAME = 1000 / 30;
+  // iPhones that stay on iOS 15 cannot draw rounded boxes; square ones keep the plaza working.
+  CanvasRenderingContext2D.prototype.roundRect ||= function (x, y, w, h) { this.rect(x, y, w, h); };
   const TILE = { g: 0, p: 1, w: 2, t: 3, f: 4, x: 5 };
 
   // ---- art: files in assets/ replace the built-in drawing when they exist ----
