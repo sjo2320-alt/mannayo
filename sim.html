@@ -72,7 +72,10 @@ check('나간 사람도 신고된다', sim.files.at(-1)?.reason === '나감' && 
 l2.tell({ t: 'block', id: l1.id }); const l4 = await join('L1', 'leaverplaza');
 check('나간 사람도 차단되고 다시 와도 안 보인다', !!l2.last('blocked') && !sees(l2, l4) && !sees(l4, l2) && sees(l3, l4));
 l3.tell({ t: 'report', id: 5, reason: 'x' });
-check('모르는 사람 신고는 실패를 알린다', !!l3.last('notice') && !l3.last('reported')); l2.close(); l3.close(); l4.close();
+check('모르는 사람 신고는 실패를 알린다', !!l3.last('notice') && !l3.last('reported'));
+const before = sim.files.length; let last;
+for (let i = 0; i < 101; i++) { last = connect('https://a.test', 'spam'); last.tell({ t: 'hello', code: 'leaverplaza', secret: 'spam-secret-xxxxxxxxx', name: 'spam', area: '', look: {}, blocks: [] }); last.tell({ t: 'report', id: l4.id, reason: 'spam' }); last.close(); }
+check('한 주소의 신고는 하루 100개까지만 저장된다', sim.files.length - before === 100 && !!last.last('notice') && !last.last('reported')); l2.close(); l3.close(); l4.close();
 await wait(750); b2.got.length = 0; a.tell({ t: 'say', text: '들려?' });
 check('차단한 사람의 말은 안 들린다', !b2.last('say'));
 const a2 = await join('A');

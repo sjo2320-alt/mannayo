@@ -34,7 +34,7 @@ const server = http.createServer((req, res) => {
 const plazas = new Map();                    // code -> Map(id -> person)
 const addresses = new Map();
 let nextId = Date.now() % 1e9,   // ids from before a restart must not point at someone else
-   nextSeat = 1;
+  nextSeat = 1;
 const clean = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n);
 const color = (v, d) => /^#[0-9a-f]{6}$/i.test(v) ? v : d;
 const send = (p, m) => { if (p.ws.readyState === 1 && p.ws.bufferedAmount < 65536) p.ws.send(JSON.stringify(m)); };
@@ -108,11 +108,15 @@ server.on('upgrade', (req, socket, head) => {
   wss.handleUpgrade(req, socket, head, ws => {
     addresses.set(ip, (addresses.get(ip) || 0) + 1);
     ws.on('close', () => { const n = addresses.get(ip) - 1; n ? addresses.set(ip, n) : addresses.delete(ip); });
-    connect(ws);
+    connect(ws, ip);
   });
 });
 
-function connect(ws) {
+// A flood of reports must not fill the disk that the chat shares. Phones can share an address, so the limit is wide.
+const reports = new Map();
+setInterval(() => reports.clear(), DAY);
+
+function connect(ws, ip) {
   let me = null, plaza = null, code = '', book = '';
   ws.alive = true;
   const wait = setTimeout(() => { if (!me) ws.close(); }, 10000);
@@ -156,9 +160,11 @@ function connect(ws) {
       if (p === me) return;
       if (m.t === 'report') {
         if (now - me.reported < 5000) return;
-        me.reported = now;
+        const sent = (reports.get(ip) || 0) + 1;
+        if (sent > 100) return send(me, { t: 'notice', text: '오늘 보낼 수 있는 신고를 다 썼어요. 문의 메일로 알려 주세요.' });
+        reports.set(ip, sent); me.reported = now;
         const line = { at: new Date(now).toISOString(), plaza: createHash('sha256').update(code).digest('hex').slice(0, 12), by: me.key, who: p.key, name: p.label, reason: clean(m.reason, 200), lastLines: p.lines };
-        fs.appendFile(path.join(DATA, 'reports.jsonl'), JSON.stringify(line) + '\n', e => e ? console.error('report not saved', e.message) : send(me, { t: 'reported' }));
+        fs.appendFile(path.join(DATA, 'reports.jsonl'), JSON.stringify(line) + '\n', e => e ? console.error('report not saved', e.message) : (console.log('report saved'), send(me, { t: 'reported' })));
       } else if (me.blocks.size < 200) {
         me.blocks.add(p.key);
         send(me, { t: 'blocked', key: p.key }); send(me, { t: 'gone', id: p.id }); if (here) send(p, { t: 'gone', id: me.id });
