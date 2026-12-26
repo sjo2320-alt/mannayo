@@ -20,7 +20,8 @@ function settle(outcome, deposit, startAt, at) {
 }
 
 // Spec 3.3: private whispers need a mutual follow and no block.
-const canWhisper = r => !!(r && r.following && r.followsMe && !r.blocked);
+// Whispers open once a date was accepted. There are no followers.
+const canWhisper = (r, states) => !r?.blocked && states.some(s => s === 'accepted' || s === 'confirmed');
 
 function ageText(age, mode) {
   if (mode === 'exact') return `${age}세`;

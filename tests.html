@@ -12,9 +12,9 @@ eq('정상 참석', settle('attended', 10000, S, S), 10000);
 eq('상대 노쇼', settle('they_noshow', 10000, S, S), 20000);
 eq('안전 취소는 직전에도 전액', settle('safety', 10000, S, S), 10000);
 eq('합의 취소', settle('mutual', 10000, S, S), 10000);
-eq('귓속말: 일방 팔로우 불가', canWhisper({ following: true }), false);
-eq('귓속말: 맞팔 가능', canWhisper({ following: true, followsMe: true }), true);
-eq('귓속말: 차단하면 불가', canWhisper({ following: true, followsMe: true, blocked: true }), false);
+eq('귓속말: 답을 기다리거나 거절되면 불가', canWhisper({}, ['asked', 'declined']), false);
+eq('귓속말: 만나요를 받아들이면 가능', canWhisper({}, ['declined', 'accepted']), true);
+eq('귓속말: 차단하면 불가', canWhisper({ blocked: true }, ['confirmed']), false);
 eq('나이 표시', ['exact', 'five', 'decade', 'hidden'].map(m => ageText(28, m)), ['28세', '25~29세', '20대', '']);
 document.getElementById('out').textContent = `${out.length}개 중 ${out.length - bad}개 통과\n\n` + out.join('\n');
 </script></html>

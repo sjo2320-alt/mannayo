@@ -89,6 +89,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) sync
 $('resave').onclick = () => { if (save()) toast('저장했어요.'); };
 setInterval(() => { if (unsaved) save(); }, 5000);
 const rel = id => S.follows[id] ||= {};
+const dateStates = id => S.dates.filter(d => d.with === id).map(d => d.state);
 const resident = id => RESIDENTS.find(r => r.id === id);
 
 let toastTimer;
@@ -288,22 +289,16 @@ $('hit').onclick = () => window.MannayoGame?.attack();
 
 // ---- resident profile, follow, whisper ----
 function profile(id) {
-  const r = resident(id), f = rel(id), age = ageText(r.age, r.ageMode);
+  const r = resident(id), f = rel(id), talk = canWhisper(f, dateStates(id)), age = ageText(r.age, r.ageMode);
   if (f.blocked) return;
   open(
     h('div', { className: 'who' }, face(r.look), h('div', {}, h('h3', {}, r.name), h('span', { className: 'sub' }, `가상 주민, ${r.area}`))),
     h('p', {}, r.bio),
     h('p', { className: 'sub' }, [age, r.job].filter(Boolean).join(', '), h('br'), '관심: ' + r.wants.join(', ')),
-    h('p', { className: 'sub' }, canWhisper(f) ? '서로 팔로우 중이에요.' : f.following ? '팔로우했어요. 상대도 팔로우하면 귓속말을 할 수 있어요.' : '서로 팔로우하면 귓속말을 할 수 있어요.'),
+    h('p', { className: 'sub' }, talk ? '만나기로 한 사이예요. 귓속말을 할 수 있어요.' : '"만나요"를 보내고 상대가 받아들이면 귓속말이 열려요.'),
     h('div', { className: 'row' },
       h('button', { className: 'main', onclick: () => ask(id) }, '만나요'),
-      h('button', { onclick: () => {
-        f.following = !f.following;
-        if (!f.following) f.followsMe = false;
-        else setTimeout(() => { if (f.following && !f.blocked) { f.followsMe = true; if (save()) toast(`${r.name}님도 나를 팔로우했어요.`); if ($('box').open && $('box').dataset.id === id) profile(id); refresh(); } }, 2500);
-        update(); profile(id);
-      } }, f.following ? '팔로우 취소' : '팔로우'),
-      h('button', { disabled: !canWhisper(f), onclick: () => whisper(id) }, '귓속말')),
+      h('button', { disabled: !talk, onclick: () => whisper(id) }, '귓속말')),
     h('div', { className: 'row' },
       h('button', { className: 'bad', onclick: () => { if (confirm(`${r.name}님을 차단할까요? 광장에서도 보이지 않아요.`)) { S.follows[id] = { blocked: true }; close(); update(); } } }, '차단'), closeBtn()));
   $('box').dataset.id = id;
@@ -313,7 +308,7 @@ function whisper(id, draft = '') {
   const list = h('div', { className: 'talk' }, log.length ? log.map(m => h('p', {}, h('b', {}, m.me ? '나 ' : r.name + ' '), m.text)) : h('p', { className: 'sub' }, '첫 귓속말을 보내 보세요.'));
   open(h('h3', {}, `${r.name}님과 귓속말`), list,
     h('form', { className: 'row', onsubmit: e => {
-      e.preventDefault(); const t = input.value.trim(); if (!t || !canWhisper(rel(id))) return;
+      e.preventDefault(); const t = input.value.trim(); if (!t || !canWhisper(rel(id), dateStates(id))) return;
       (S.talks[id] ||= []).push({ me: true, text: t }, { text: '(가상 주민의 자동 답장) 고마워요! 광장에서 또 봐요.' }); whisper(id, save() || unsaved ? '' : input.value);
     } }, input, h('button', { className: 'main' }, '보내기')),
     h('div', { className: 'row' }, closeBtn()));
@@ -341,6 +336,7 @@ function answer(did) {
   const r = resident(d.with), yes = r.wants.includes(d.kind) && !rel(d.with).blocked;
   d.state = yes ? 'accepted' : 'declined';
   if (!yes) rel(d.with).declinedAt = Date.now();
+  if ($('box').open && $('box').dataset.id === d.with) profile(d.with);
   if (refresh()) toast(yes ? `${r.name}님이 받아들였어요! 만남에서 약속을 정하세요.` : `${r.name}님이 정중히 거절했어요.`);
 }
 function plan(d) {
@@ -456,7 +452,7 @@ const PAGES = {
         const mine = m.host === '나', joined = m.people.includes('나'), full = m.people.length >= m.max, past = m.at < Date.now();
         return h('li', {}, h('div', {}, h('h3', {}, m.title), h('span', { className: 'sub' }, `${m.kind}, ${when(m.at)}`, h('br'), `${m.place}, ${m.people.length}/${m.max}명 (${m.people.join(', ')})`)),
           mine ? h('button', { className: 'bad', onclick: () => { if (confirm('이 모임을 취소할까요?')) { S.meetups = S.meetups.filter(x => x !== m); update(); } } }, '모임 취소')
-            : h('button', { disabled: past || full && !joined, onclick: () => { m.people = joined ? m.people.filter(p => p !== '나') : [...m.people, '나']; if (update()) toast(joined ? '참가를 취소했어요.' : '참가했어요!'); } }, past ? '지난 모임' : joined ? '참가 취소' : full ? '자리 없음' : '참가하기'));
+            : h('button', { disabled: past || full && !joined, onclick: () => { m.people = joined ? m.people.filter(p => p !== '나') : [...m.people, '나']; if (update()) toast(joined ? '참가를 취소했어요.' : '참가했어요!'); } }, past ? '지난 모임' : joined ? '참가 취소' : full ? '자리 없음' : '같이해요'));
       })) : h('p', { className: 'sub' }, '첫 모임을 만들어 보세요.')
     ];
   },
